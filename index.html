@@ -555,6 +555,12 @@ const EN = {
 "الرئيسية والمهام والملفات والتوالف تحت. باقي الأقسام من زر ☰ فوق.":"Home, tasks, files and waste are at the bottom. Everything else is in the ☰ button at the top.",
 "تمام":"Got it",
 "تمت قراءة الملف تلقائياً: {c} خانة ({l}).":"File read automatically: {c} fields ({l}).",
+"اعرض آخر شهر فيه بيانات: {m}":"Show the latest month with data: {m}",
+"الإنجاز":"Achievement",
+"كل الشهور":"All months",
+"اضغط على أي شهر لعرضه.":"Tap a month to open it.",
+"لا توجد بيانات بعد.":"No data yet.",
+"آخر تحديث: {d}":"Last update: {d}",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -638,7 +644,7 @@ const can = sec => { if (isAdmin()||sec==="profile") return true; const e=staffE
 async function mirrorSales(mk,d){
   if(!S.db||!S.admin||!d) return; const br=d.branches||{}, bt=d.bt||{}, names=[...new Set([...Object.keys(br),...Object.keys(bt)])];
   const rk=names.map(n=>({n,a:+bt[n]>0?(+br[n]||0)/bt[n]:-1,s:+br[n]||0})).sort((x,y)=>y.a-x.a||y.s-x.s), rn=rk.filter(x=>x.a>=0).length;
-  for(const n of names){ try{ await S.db.doc("salesb/"+mk+"_"+bid(n)).set({branch:n,month:mk,total:+br[n]||0,target:+bt[n]||0,days:(d.bd||{})[n]||{},od:(d.bod||{})[n]||{},orders:+((d.bo||{})[n])||0,rk:bt[n]>0?rk.findIndex(x=>x.n===n)+1:0,rn,file:d.file||""}); }catch(e){} }
+  for(const n of names){ try{ await S.db.doc("salesb/"+mk+"_"+bid(n)).set({branch:n,month:mk,total:+br[n]||0,target:+bt[n]||0,days:(d.bd||{})[n]||{},od:(d.bod||{})[n]||{},orders:+((d.bo||{})[n])||0,rk:bt[n]>0?rk.findIndex(x=>x.n===n)+1:0,rn,file:d.file||"",updatedAt:d.updatedAt||todayKey}); }catch(e){} }
 }
 const UNDO=[]; let BATCH=0;
 document.addEventListener("click",()=>{ BATCH++; },true);
@@ -868,11 +874,33 @@ function vHome(){
   if (!any) h+=`<div class="card soft empty"><b>${T("لا توجد أقسام متاحة لك حالياً")}</b>${T("تواصل مع المدير لتفعيل الأقسام.")}</div>`;
   return h+"</div>";
 }
+/* ---------- all months ---------- */
+function monthList(){
+  const set=new Set([S.month,mkOf(new Date().getFullYear(),new Date().getMonth()+1)]);
+  Object.keys(S.sales||{}).forEach(k=>set.add(k)); Object.keys(S.waste||{}).forEach(k=>set.add(k));
+  Object.values(S.wasteb||{}).forEach(d=>d&&d.mk&&set.add(d.mk));
+  return [...set].filter(k=>/^\d{4}-\d{2}$/.test(k)).sort().reverse().map(mk=>{
+    const st=salesStats(mk,isAdmin()?selBranch():myBranch()), w=wasteBranchDocs(mk), wd=(S.waste||{})[mk];
+    const up=[(S.sales[mk]||{}).updatedAt,(wd||{}).updatedAt,...w.map(d=>d.updatedAt)].filter(Boolean).sort().pop()||"";
+    return {mk,has:st.has,total:st.total,target:st.target,ach:st.target?st.total/st.target:null,waste:!!(wd||w.length),up};
+  });
+}
+const latestMonth = () => (monthList().find(x=>x.has)||{}).mk;
+function latestBtn(){ const mk=latestMonth(); return mk&&mk!==S.month?`<button class="btn pri" data-month="${mk}" style="margin-top:12px">${T("اعرض آخر شهر فيه بيانات: {m}",{m:esc(mLabel(mk))})}</button>`:""; }
+function monthsTable(){
+  const ML2=monthList().filter(x=>x.has||x.waste); if(!ML2.length) return "";
+  return `<div class="tw"><table><thead><tr><th>${T("الشهر")}</th><th class="n">${T("المبيعات")}</th><th class="n">${T("التارقت")}</th><th class="n">${T("الإنجاز")}</th><th>${T("التوالف")}</th><th>${T("آخر تحديث")}</th></tr></thead><tbody>${ML2.map(x=>`<tr data-month="${x.mk}" style="cursor:pointer${x.mk===S.month?";background:var(--surface)":""}"><td><b>${esc(mLabel(x.mk))}</b></td><td class="n">${x.has?money(x.total):"—"}</td><td class="n">${x.target?money(x.target):"—"}</td><td class="n">${x.ach!=null?pct(x.ach):"—"}</td><td>${x.waste?"✓":"—"}</td><td class="num">${x.up?esc(fmtDate(x.up)):"—"}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function openMonths(){
+  $("sheet").innerHTML=`<h2 style="font-size:18px">${T("كل الشهور")}</h2><p class="sub" style="margin-top:4px">${T("اضغط على أي شهر لعرضه.")}</p>${monthsTable()||`<p class="note">${T("لا توجد بيانات بعد.")}</p>`}<div class="row" style="margin-top:14px"><button class="btn" id="mClose">${T("إغلاق")}</button></div>`;
+  $("modal").classList.add("on"); $("mClose").onclick=closeModal;
+}
 function vSales(){
   const stAll=salesStats(S.month), a=isAdmin(), names=branchNames(stAll).sort();
   const b=selBranch(), st=b?salesStats(S.month,b):stAll;
   const dl = S.dl&&st.has?`<button class="btn" data-act="dlReport">${T("تنزيل التقرير Excel")}</button>`:"";
-  let h=`<h1>${T("المبيعات")}</h1><p class="sub">${ML()}${st.doc.file?` · ${T("الملف: {f}",{f:esc(st.doc.file)})}`:""}</p><div class="stack">`;
+  const upd=(S.sales[S.month]||{}).updatedAt;
+  let h=`<h1>${T("المبيعات")}</h1><p class="sub">${ML()}${st.doc.file?` · ${T("الملف: {f}",{f:esc(st.doc.file)})}`:""}${upd?` · ${T("آخر تحديث: {d}",{d:esc(fmtDate(upd))})}`:""} · <button class="btn sm" data-act="months">${T("كل الشهور")}</button></p><div class="stack">`;
   h+=chips(names,b);
   if (a) h+=`<div class="card soft"><div class="row" style="align-items:flex-end">
       <div class="field"><label for="inTarget">${T("تارقت {m} (ر.س)",{m:ML()})}</label><input id="inTarget" inputmode="decimal" placeholder="${T("مثال: 250000")}" value="${stAll.target||""}" ${stAll.btSum?"disabled":""}></div>
@@ -883,7 +911,7 @@ function vSales(){
   const bn=names;
   if (a && bn.length) h+=`<div class="card soft"><div class="card-h"><h2>${T("تارقت الفروع")}</h2><span class="note">${T("تارقت الشهر يساوي مجموع تارقت الفروع.")}</span></div><div class="grid g3">${bn.map((n,i)=>`<div class="field"><label for="bt-${i}">${esc(n)}</label><input id="bt-${i}" data-bt="${esc(n)}" inputmode="decimal" value="${(stAll.doc.bt||{})[n]||""}"></div>`).join("")}</div><div class="row" style="margin-top:12px"><button class="btn pri" data-act="saveBT">${T("حفظ تارقت الفروع")}</button></div></div>`;
   h+=salesHero(st,b);
-  if (!st.has) { h+=`<div class="card soft empty"><b>${T("لا توجد مبيعات لهذا الشهر")}</b>${T(a?"ارفع ملف المبيعات وسيُحسب كل شيء تلقائياً.":"بانتظار رفع المدير لملف المبيعات.")}</div>`; return h+"</div>"; }
+  if (!st.has) { h+=`<div class="card soft empty"><b>${T("لا توجد مبيعات لهذا الشهر")}</b>${T(a?"ارفع ملف المبيعات وسيُحسب كل شيء تلقائياً.":"بانتظار رفع المدير لملف المبيعات.")}${latestBtn()}</div>`; const mt=monthsTable(); if(mt) h+=`<div class="card"><div class="card-h"><h2>${T("كل الشهور")}</h2></div>${mt}</div>`; return h+"</div>"; }
   h+=orderKpis(st)+paceKpis(st,false);
   if (st.keys.length) h+=`<div class="card"><div class="card-h"><h2>${T("المبيعات اليومية")}</h2></div><div class="chart"><canvas id="cDaily"></canvas></div></div>`;
   const br=Object.entries(st.doc.branches||{}).sort((x,y)=>y[1]-x[1]);
@@ -898,7 +926,7 @@ function vWaste(){
   let h=`<h1>${T("التوالف")}</h1><p class="sub">${T("تحليل التالف مقابل الاستلام")} · ${ML()}${b?" · "+esc(b):""}${ws&&ws.doc.period?` · ${T("الفترة: {p}",{p:`<span class="num">${esc(ws.doc.period)}</span>`})}`:""}</p><div class="stack">`;
   h+=chips(names,b);
   if (a) h+=`<div class="card soft"><div class="row"><button class="btn pri" data-act="upWaste">${T("رفع ملف التوالف")}</button>${ws&&S.dl?`<button class="btn" data-act="dlReport">${T("تنزيل التقرير Excel")}</button>`:""}${ws?`<button class="btn" data-act="delWaste">${T(b?"حذف بيانات الفرع":"حذف بيانات الشهر")}</button>`:""}</div><p class="note" style="margin:10px 0 0">${T("ارفع ملف Waste Insights كما هو، ويتحلل تلقائياً لكل فرع ويُحفظ على الشهر المختار ({m}). الملفات الثانية يفتح لها ربط الأعمدة.",{m:ML()})}</p></div>`;
-  if (!ws) { h+=`<div class="card soft empty"><b>${T("لا يوجد ملف توالف لهذا الشهر")}</b>${T(a?"ارفع الملف وسيظهر التحليل هنا.":"بانتظار رفع المدير للملف.")}</div>`; return h+"</div>"; }
+  if (!ws) { h+=`<div class="card soft empty"><b>${T("لا يوجد ملف توالف لهذا الشهر")}</b>${T(a?"ارفع الملف وسيظهر التحليل هنا.":"بانتظار رفع المدير للملف.")}${latestBtn()}</div>`; return h+"</div>"; }
   const rcT = c => T(c==="good"?"ضمن الطبيعي":c==="warn"?"يحتاج متابعة":"مرتفع");
   const d=ws.doc, rc=wRateClass(ws.rate), t=ws.top;
   h+=`<div class="grid g4">${kpi(T("نسبة التالف من الاستلام"), ws.rate!=null?pct(ws.rate,2):"—", ws.rate!=null?`<span class="pill ${rc}">${rcT(rc)}</span>`:T("لا يوجد عمود استلام"))}${kpi(T("إجمالي التالف"), qty(d.wasteQty),T("حبة"))}${kpi(T("إجمالي الاستلام"), d.recQty?qty(d.recQty):"—",T("حبة"))}${kpi(T("عمليات التالف"), d.events?N(nf0.format(d.events)):"—", T("{n} صنف",{n:N(ws.items.length)}))}</div>`;
@@ -2423,11 +2451,13 @@ document.addEventListener("click",async e=>{
   const nab=e.target.closest("[data-na]"); if(nab&&S.taskDraft){ const k=nab.dataset.na; if(S.taskDraft.vals[k]==="NA") delete S.taskDraft.vals[k]; else S.taskDraft.vals[k]="NA"; keepDraft(); render(true); return; }
   const ynb=e.target.closest("[data-yn]"); if(ynb&&S.taskDraft){ const [yi,yv]=ynb.dataset.yn.split(":"); S.taskDraft.vals[yi]=yv; if(yv==="y") delete S.taskDraft.notes[yi]; keepDraft(); render(true); return; }
   const bc=e.target.closest("[data-br]"); if(bc){ S.branch=bc.dataset.br||null; closeSide(); render(true); window.scrollTo(0,0); return; }
+  const mo=e.target.closest("[data-month]"); if(mo){ S.month=mo.dataset.month; closeModal(); render(true); window.scrollTo(0,0); return; }
   const tb=e.target.closest("[data-tab]"); if(tb){ S.tab=tb.dataset.tab; render(true); window.scrollTo(0,0); return; }
   const b=e.target.closest("[data-act]"); if(!b||b.tagName==="INPUT") return;
   const act=b.dataset.act;
   if (act==="dlReport") return downloadReport();
   if (act==="enablePush") return registerPush(false);
+  if (act==="months") return openMonths();
   if (act==="navNoteOk"){ try{ localStorage.setItem("7g-navnote","1"); }catch(e){} render(true); return; }
   if (act==="saveEmp"||act==="copyEmp"||act==="dlTeam") return teamAction(act);
   if (act==="saveInv"||act==="copyInv") return invAction(act);
@@ -2567,6 +2597,7 @@ document.addEventListener("change",async e=>{
   if (t.dataset.mp && isAdmin()){ const k=t.dataset.sec, c=t.checked; patchMember(t.dataset.mp,m=>{ m.perms=Object.assign(ALLP(),m.perms,{[k]:c}); }); return; }
   if (t.dataset.perm && isAdmin()){ const s=clone(S.settings); s.perms=Object.assign({sales:true,menu:true,waste:true,reviews:true},s.perms); s.perms[t.dataset.perm]=t.checked; if(!await save("settings","main",s)) render(true); }
 });
+$("mLabel").onclick=openMonths; $("mLabel").style.cursor="pointer"; $("mLabel").setAttribute("role","button");
 $("mPrev").onclick=()=>{ S.month=shiftMonth(S.month,-1); render(true); };
 $("mNext").onclick=()=>{ S.month=shiftMonth(S.month,1); render(true); };
 
@@ -2610,7 +2641,7 @@ S.dl={save:async({filename,data})=>{ const blob=data instanceof Blob?data:new Bl
       sub(fs.collection("employees").where("email","==",email),q=>{ S.employees=map(q); render(); });
       const b=me.branch; if(!b) return;
       ["invent","menub","reviews","wasteb","comments","orders","stock","staff","empsales","tasklog"].forEach(c=>sub(fs.collection(c).where("branch","==",b),q=>{ S[c]=map(q); render(); }));
-      sub(fs.collection("salesb").where("branch","==",b),q=>{ const o={}, rk={}; q.docs.forEach(d=>{ const x=d.data(); o[x.month]={branches:{[b]:x.total||0},bt:{[b]:x.target||0},bd:{[b]:x.days||{}},bo:{[b]:x.orders||0},bod:{[b]:x.od||{}},days:x.days||{},file:x.file||""}; rk[x.month]={r:x.rk||0,n:x.rn||0}; }); S.sales=o; S.salesRank=rk; render(); });
+      sub(fs.collection("salesb").where("branch","==",b),q=>{ const o={}, rk={}; q.docs.forEach(d=>{ const x=d.data(); o[x.month]={branches:{[b]:x.total||0},bt:{[b]:x.target||0},bd:{[b]:x.days||{}},bo:{[b]:x.orders||0},bod:{[b]:x.od||{}},days:x.days||{},file:x.file||"",updatedAt:x.updatedAt||""}; rk[x.month]={r:x.rk||0,n:x.rn||0}; }); S.sales=o; S.salesRank=rk; render(); });
     }
   });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
