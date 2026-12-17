@@ -229,6 +229,25 @@ table.bt tr.tot td:nth-child(2){background:var(--surface)}
 .seg button{border:0;background:var(--bg);padding:7px 16px;font-weight:600;font-size:13.5px}
 .seg button.on{background:var(--brand);color:#fff}
 
+.rp-k{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:640px){.rp-k{grid-template-columns:repeat(2,1fr)}}
+.rp-k>div{background:var(--surface);border-radius:12px;padding:12px 14px}
+.rp-k small{display:block;color:var(--muted);font-size:12px}
+.rp-k b{font-size:18px}
+.rp-bar{display:grid;grid-template-columns:minmax(120px,38%) 1fr 52px;align-items:center;gap:12px;padding:6px 0}
+.rp-bar .tr{height:12px;border-radius:99px;background:var(--surface);overflow:hidden}
+.rp-bar .tr i{display:block;height:100%;border-radius:99px}
+.rp-bar .nm{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-bar .pv{font-size:13px;color:var(--muted);text-align:end}
+.rp-iss{background:var(--surface);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.rp-iss b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-inline-end:8px}
+.rp-iss p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+.rp-iss img{width:84px;height:84px;object-fit:cover;border-radius:10px;margin-top:8px;cursor:zoom-in}
+.rp-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.rp-gal figure{margin:0}
+.rp-gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;cursor:zoom-in;background:var(--surface)}
+.rp-gal figcaption{font-size:12px;color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media print{header.top,nav.tabs,#side,#drawer,#navBack,.no-print,.navnote{display:none!important} body{background:#fff} .card{break-inside:avoid;box-shadow:none}}
 .hamb{border:0;background:none;padding:6px;cursor:pointer;display:flex;color:var(--ink);border-radius:10px}
 .hamb.none{display:none}
 .hamb svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
@@ -572,6 +591,34 @@ const EN = {
 "تم إظهار الفرع.":"Branch shown.",
 "تم حفظ مدير المنطقة.":"Area manager saved.",
 "ظاهر":"shown",
+"التقرير":"Report",
+"تقرير الفرع الكامل":"Full branch report",
+"تقرير المهام":"Task report",
+"نفّذها":"Done by",
+"طباعة / PDF":"Print / PDF",
+"أول حفظ":"First save",
+"آخر حفظ":"Last save",
+"المدة":"Duration",
+"النتيجة":"Score",
+"{h} س {m} د":"{h}h {m}m",
+"المنجز {a} من {b} مهمة. النتيجة = البنود المطابقة ÷ كل البنود المجاوبة (نعم/لا والقراءات اللي لها معيار).":"{a} of {b} tasks done. Score = compliant items ÷ all answered items (yes/no and readings with a standard).",
+"نتائج الأقسام":"Section results",
+"القراءات المسجلة":"Recorded readings",
+"البند":"Item",
+"المعيار":"Standard",
+"مطابق":"Compliant",
+"غير مطابق":"Not compliant",
+"تسجيل":"Logged",
+"البنود غير المطابقة":"Non-compliant items",
+"كل البنود مطابقة.":"All items compliant.",
+"صور اليوم":"Today's photos",
+"لا توجد صور.":"No photos.",
+"ممتاز":"Excellent",
+"جيد":"Good",
+"يحتاج تحسين":"Needs work",
+"ضعيف":"Weak",
+"القراءة: {v}":"Reading: {v}",
+"{n} صنف فيه فرق بين الاستهلاك والمباع. راجع الجرد مع الفرع.":"{n} items show a gap between usage and sold. Review the count with the branch.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -1527,6 +1574,55 @@ function openTask(b,id){ if(id==="inv") return openInv(b); const def=defById(id)
   S.taskDraft=dd?{vals:clone(dd.vals),notes:clone(dd.notes),by:dd.by||(S.taskBy||""),photos:clone(dd.photos)}:{vals:ex?clone(ex.vals):{},notes:ex?clone(ex.notes):{},by:ex&&ex.by?ex.by:(S.taskBy||""),photos:loc&&loc.photos?clone(loc.photos):{}}; render(true); window.scrollTo(0,0);
   if (S.db && S.tasklog[tid] && Object.keys(S.tasklog[tid].ph||{}).length){ const dr=S.taskDraft;
     S.db.doc("taskpics/"+tid).get().then(sn=>{ if(S.taskDraft!==dr||!sn.exists) return; const pp=(sn.data()||{}).photos||{}; dr.photos=Object.assign({},pp,dr.photos); render(true); }).catch(()=>{}); } }
+/* ---------- admin: full daily report for one branch ---------- */
+function repPics(b,date){
+  const k=date+"|"+b; S.repPics=S.repPics||{};
+  if (S.repPics[k]===undefined && S.db){ S.repPics[k]=null;
+    S.db.collection("taskpics").where("date","==",date).where("branch","==",b).get().then(q=>{ const o={}; q.docs.forEach(d=>o[d.id]=(d.data()||{}).photos||{}); S.repPics[k]=o; render(true); }).catch(()=>{ S.repPics[k]={}; render(true); }); }
+  const o=S.repPics[k]||{}; Object.keys(S.taskLocal||{}).forEach(id=>{ const d=S.taskLocal[id]; if(d.branch===b&&d.date===date&&d.photos) o[id]=Object.assign({},d.photos,o[id]||{}); });
+  return {pics:o,loading:S.repPics[k]===null};
+}
+function scoreLabel(v){ return v==null?["—","mute"]:v>=0.95?[T("ممتاز"),"good"]:v>=0.85?[T("جيد"),"good"]:v>=0.7?[T("يحتاج تحسين"),"warn"]:[T("ضعيف"),"bad"]; }
+function vTaskReport(b,date){
+  const docs=allTasks(), {pics,loading}=repPics(b,date), secs=[], reads=[], iss=[], gal=[], who=new Set(), times=[];
+  let ok=0, ans=0;
+  ["m","n"].forEach(sh=>{
+    allTaskDefs(sh,date).forEach(def=>{
+      const shl=shiftName(sh);
+      if (def.type==="inv"){ const doc=(S.invent||{})[invId(date,b)], x=doc&&doc[sh], st=invStatus(b,date,sh);
+        if (x){ if(x.by) who.add(x.by); if(x.time) times.push(x.time); }
+        const items=invItems(), vrN=x?items.filter(it=>{ const c=invCalc(doc,it,null,sh); return c.vr!=null&&Math.abs(c.vr)>0.001; }).length:0;
+        const v=x&&x.closed?1-(items.length?vrN/items.length:0):null; if(v!=null){ ans+=items.length; ok+=items.length-vrN; }
+        secs.push({t:L(def.title)+" · "+shl,v,miss:!x||!x.closed});
+        if (x&&vrN) iss.push({t:L(def.title)+" · "+shl,fix:T("{n} صنف فيه فرق بين الاستهلاك والمباع. راجع الجرد مع الفرع.",{n:N(vrN)})});
+        return; }
+      const id=date+"_"+bid(b)+"_"+sh+"_"+def.id, doc=docs[id], ph=pics[id]||{};
+      if (!doc){ secs.push({t:L(def.title)+" · "+shl,v:null,miss:true}); return; }
+      if (doc.by) who.add(doc.by); if (doc.time) times.push(doc.time);
+      const v=doc.vals||{}; let o=0,a=0;
+      if (def.type==="check") def.items.forEach((it,i)=>{ if(it.h) return; const x=v[i]; if(x==="y"){o++;a++;} else if(x==="n"){ a++; const pk=def.photoEach?"i"+i:"all";
+          iss.push({t:L(it),sub:L(def.title)+" · "+shl,fix:(doc.notes||{})[i]||"",img:ph[pk]}); } });
+      else def.fields.forEach(f=>{ const x=v[f.k]; if(x==null||x==="") return; const lm=f.eq?null:limOf(def,f), std=f.eq?f.eq:(f.min!=null?`${lm.min}–${lm.max} ${f.u||""}`:"—");
+          if (x==="NA"){ reads.push({t:L(f.label),sec:L(def.title)+" · "+shl,r:T("لا ينطبق"),std,res:"na"}); return; }
+          const is=fieldIssue(def,f,x), rec=f.min==null&&!f.eq; if(!rec){ a++; if(!is) o++; }
+          reads.push({t:L(f.label),sec:L(def.title)+" · "+shl,r:x+(f.u&&!f.eq?" "+f.u:""),std,res:rec?"rec":is?"bad":"ok"});
+          if (is) iss.push({t:L(f.label),sub:L(def.title)+" · "+shl+" · "+T("القراءة: {v}",{v:x+(f.u?" "+f.u:"")}),fix:is.sol?L(is.sol):L(is.msg),img:ph[f.g?unitOfGroup(f.g):f.k]}); });
+      ok+=o; ans+=a; secs.push({t:L(def.title)+" · "+shl,v:a?o/a:(taskStatus(def,doc).done?1:null),miss:!taskStatus(def,doc).done});
+      photoUnits(def).forEach(u=>{ if(ph[u.k]) gal.push({src:ph[u.k],cap:(doc.time||"")+" · "+L(def.title)+(u.label?" · "+L(u.label):"")}); });
+    }); });
+  const score=ans?ok/ans:null, [sl,sc]=scoreLabel(score), tt=times.sort(), first=tt[0], last=tt[tt.length-1];
+  const dur=first&&last?(()=>{ const m=(+last.slice(0,2)*60+ +last.slice(3))-(+first.slice(0,2)*60+ +first.slice(3)); return m>0?T("{h} س {m} د",{h:N(Math.floor(m/60)),m:N(m%60)}):"—"; })():"—";
+  const done=secs.filter(x=>!x.miss).length, col=v=>v==null?"var(--line)":v>=0.9?"var(--good)":v>=0.7?"var(--warn)":"var(--bad)";
+  S.repZoom=gal.map(g=>g.src).concat(iss.map(i=>i.img).filter(Boolean));
+  let h=`<div class="card"><div class="card-h"><div><h2>${T("تقرير المهام")} · ${esc(b)}</h2><div class="note">${esc(fmtDate(date))}${brMgr(b)?" · "+T("مدير المنطقة")+": "+esc(brMgr(b)):""}${who.size?" · "+T("نفّذها")+": "+esc([...who].join("، ")):""}</div></div><div class="row no-print" style="gap:6px"><button class="btn sm" data-act="printRep">${T("طباعة / PDF")}</button><button class="btn sm" data-act="closeRep">${T("رجوع")}</button></div></div>
+    <div class="rp-k"><div><small>${T("أول حفظ")}</small><b class="num">${first?esc(first):"—"}</b></div><div><small>${T("آخر حفظ")}</small><b class="num">${last?esc(last):"—"}</b></div><div><small>${T("المدة")}</small><b>${dur}</b></div><div><small>${T("النتيجة")}</small><b>${score!=null?pct(score,0):"—"}</b> <span class="pill ${sc}">${sl}</span></div></div>
+    <p class="note" style="margin:10px 0 0">${T("المنجز {a} من {b} مهمة. النتيجة = البنود المطابقة ÷ كل البنود المجاوبة (نعم/لا والقراءات اللي لها معيار).",{a:N(done),b:N(secs.length)})}</p></div>`;
+  h+=`<div class="card"><div class="card-h"><h2>${T("نتائج الأقسام")}</h2></div>${secs.map(x=>`<div class="rp-bar"><span class="nm" title="${esc(x.t)}">${esc(x.t)}</span><span class="tr"><i style="width:${x.v==null?0:Math.max(x.v*100,3)}%;background:${col(x.v)}"></i></span><span class="pv num">${x.v!=null?pct(x.v,0):T(x.miss?"لم يُنجز":"—")}</span></div>`).join("")}</div>`;
+  if (reads.length) h+=`<div class="card"><div class="card-h"><h2>${T("القراءات المسجلة")}</h2></div><div class="tw"><table><thead><tr><th>${T("البند")}</th><th>${T("القراءة")}</th><th>${T("المعيار")}</th><th>${T("النتيجة")}</th></tr></thead><tbody>${reads.map(r=>`<tr><td>${esc(r.t)}<div class="note">${esc(r.sec)}</div></td><td><bdi dir="ltr">${esc(r.r)}</bdi></td><td><bdi dir="ltr">${esc(r.std)}</bdi></td><td>${r.res==="ok"?`<span class="pill good">${T("مطابق")}</span>`:r.res==="bad"?`<span class="pill bad">${T("غير مطابق")}</span>`:r.res==="rec"?`<span class="note">${T("تسجيل")}</span>`:"—"}</td></tr>`).join("")}</tbody></table></div></div>`;
+  h+=`<div class="card"><div class="card-h"><h2>${T("البنود غير المطابقة")} (${N(iss.length)})</h2></div>${iss.length?iss.map(i=>`<div class="rp-iss"><b>${esc(i.t)}</b>${i.sub?`<div class="note">${esc(i.sub)}</div>`:""}${i.fix?`<p>${esc(i.fix)}</p>`:""}${i.img?`<img alt="" src="${esc(i.img)}" data-rzoom="${S.repZoom.indexOf(i.img)}">`:""}</div>`).join(""):`<p class="note" style="margin:0">${T("كل البنود مطابقة.")}</p>`}</div>`;
+  h+=`<div class="card"><div class="card-h"><h2>${T("صور اليوم")} (${N(gal.length)})</h2>${loading?`<span class="note">${T("جارٍ التحميل…")}</span>`:""}</div>${gal.length?`<div class="rp-gal">${gal.map((g,i)=>`<figure><img alt="" loading="lazy" src="${esc(g.src)}" data-rzoom="${i}"><figcaption title="${esc(g.cap)}">${esc(g.cap)}</figcaption></figure>`).join("")}</div>`:`<p class="note" style="margin:0">${T(loading?"جارٍ التحميل…":"لا توجد صور.")}</p>`}</div>`;
+  return h;
+}
 function vTasks(){
   const a=isAdmin(), b=selBranch(), docs=allTasks();
   let h=`<h1>${T("المهام اليومية")}</h1><p class="sub">${T("مهام كل شفت داخل الفرع، مع تنبيه فوري لأي قراءة غير صحيحة وحلها")}${b?" · "+esc(b):""}</p><div class="stack">`+pushCard();
@@ -1536,10 +1632,12 @@ function vTasks(){
   if (!b) {
     const brs=allBranches(), P=brs.map(n=>({n,m:taskProgress(n,S.teamDate,"m"),e:taskProgress(n,S.teamDate,"n")})).map(x=>Object.assign(x,{d:{f:x.m.f+x.e.f,t:x.m.t+x.e.t,done:x.m.done+x.e.done,n:x.m.n+x.e.n,iss:x.m.iss+x.e.iss}})).sort((x,y)=>(y.d.t?y.d.f/y.d.t:0)-(x.d.t?x.d.f/x.d.t:0));
     const pb=x=>{ const v=x.t?x.f/x.t:0; return `<div class="pb ${v>=1?"good":v>=0.5?"warn":"bad"}"><i style="width:${v*100}%"></i>${N((v*100).toFixed(0)+"%")}</div>`; };
-    h+= brs.length ? `<div class="card"><div class="card-h"><h2>${T("نسبة إنجاز المهام")}</h2><span class="note num">${esc(S.teamDate)}</span></div><div class="tw"><table><thead><tr><th>${T("الترتيب")}</th><th>${T("الفرع")}</th><th class="n">${T("إنجاز اليوم")}</th><th class="n">${T("إنجاز الصباحي")}</th><th class="n">${T("إنجاز الليلي")}</th><th class="n">${T("المهام المكتملة")}</th><th class="n">${T("الملاحظات")}</th><th></th></tr></thead><tbody>${P.map((x,i)=>`<tr><td><span class="rkb${i<3&&x.d.f?" t":""}">${i+1}</span></td><td>${esc(x.n)}</td><td class="n">${pb(x.d)}</td><td class="n">${pb(x.m)}</td><td class="n">${pb(x.e)}</td><td class="n num">${x.d.done}/${x.d.n}</td><td class="n">${x.d.iss?`<span class="pill bad">${N(x.d.iss)}</span>`:N(0)}</td><td class="n"><button class="btn sm" data-br="${esc(x.n)}">${T("عرض")}</button></td></tr>`).join("")}</tbody></table></div></div>`
+    h+= brs.length ? `<div class="card"><div class="card-h"><h2>${T("نسبة إنجاز المهام")}</h2><span class="note num">${esc(S.teamDate)}</span></div><div class="tw"><table><thead><tr><th>${T("الترتيب")}</th><th>${T("الفرع")}</th><th class="n">${T("إنجاز اليوم")}</th><th class="n">${T("إنجاز الصباحي")}</th><th class="n">${T("إنجاز الليلي")}</th><th class="n">${T("المهام المكتملة")}</th><th class="n">${T("الملاحظات")}</th><th></th></tr></thead><tbody>${P.map((x,i)=>`<tr><td><span class="rkb${i<3&&x.d.f?" t":""}">${i+1}</span></td><td>${esc(x.n)}</td><td class="n">${pb(x.d)}</td><td class="n">${pb(x.m)}</td><td class="n">${pb(x.e)}</td><td class="n num">${x.d.done}/${x.d.n}</td><td class="n">${x.d.iss?`<span class="pill bad">${N(x.d.iss)}</span>`:N(0)}</td><td class="n" style="white-space:nowrap"><button class="btn sm" data-br="${esc(x.n)}">${T("عرض")}</button> <button class="btn sm pri" data-rep="${esc(x.n)}">${T("التقرير")}</button></td></tr>`).join("")}</tbody></table></div></div>`
       : `<div class="card soft empty"><b>${T("لا توجد أقسام متاحة لك حالياً")}</b></div>`;
     return h+(a?taskAdminCard()+limitsCard():"")+"</div>";
   }
+  if (a && S.taskReport) return h+vTaskReport(b,S.teamDate)+"</div>";
+  if (a && !S.taskOpen) h+=`<button class="btn pri" data-act="taskRep" style="align-self:flex-start">${T("تقرير الفرع الكامل")}</button>`;
   { const dp=dayProgress(b,S.teamDate), pc=x=>x.t?pct(x.f/x.t,0):"—";
     h+=`<div class="grid g3">${kpi(T("إنجاز اليوم"),pc(dp),T("{a} من {b} مهمة",{a:N(dp.done),b:N(dp.n)}))}${kpi(T("إنجاز الصباحي"),pc(dp.m),T("{a} من {b} مهمة",{a:N(dp.m.done),b:N(dp.m.n)}))}${kpi(T("إنجاز الليلي"),pc(dp.e),T("{a} من {b} مهمة",{a:N(dp.e.done),b:N(dp.e.n)}))}</div>`; }
   const def=S.taskOpen&&defs.find(d=>d.id===S.taskOpen);
@@ -2488,7 +2586,9 @@ document.addEventListener("click",async e=>{
   const tkb=e.target.closest("[data-task]"); if(tkb){ const tb0=selBranch(); if(tb0&&can("tasks")) openTask(tb0,tkb.dataset.task); return; }
   const nab=e.target.closest("[data-na]"); if(nab&&S.taskDraft){ const k=nab.dataset.na; if(S.taskDraft.vals[k]==="NA") delete S.taskDraft.vals[k]; else S.taskDraft.vals[k]="NA"; keepDraft(); render(true); return; }
   const ynb=e.target.closest("[data-yn]"); if(ynb&&S.taskDraft){ const [yi,yv]=ynb.dataset.yn.split(":"); S.taskDraft.vals[yi]=yv; if(yv==="y") delete S.taskDraft.notes[yi]; keepDraft(); render(true); return; }
-  const bc=e.target.closest("[data-br]"); if(bc){ S.branch=bc.dataset.br||null; closeSide(); render(true); window.scrollTo(0,0); return; }
+  const bc=e.target.closest("[data-br]"); if(bc){ S.branch=bc.dataset.br||null; if(!bc.closest("#side")) S.taskReport=false; closeSide(); render(true); window.scrollTo(0,0); return; }
+  const rp=e.target.closest("[data-rep]"); if(rp){ S.branch=rp.dataset.rep; S.taskReport=true; S.taskOpen=null; render(true); window.scrollTo(0,0); return; }
+  const rz=e.target.closest("[data-rzoom]"); if(rz){ const src=(S.repZoom||[])[+rz.dataset.rzoom]; if(src){ $("sheet").innerHTML=`<img alt="" style="width:100%;border-radius:10px" src="${esc(src)}"><div class="row" style="margin-top:10px"><button class="btn" id="zClose">${T("إغلاق")}</button></div>`; $("modal").classList.add("on"); $("zClose").onclick=closeModal; } return; }
   const mo=e.target.closest("[data-month]"); if(mo){ S.month=mo.dataset.month; closeModal(); render(true); window.scrollTo(0,0); return; }
   const tb=e.target.closest("[data-tab]"); if(tb){ S.tab=tb.dataset.tab; render(true); window.scrollTo(0,0); return; }
   const b=e.target.closest("[data-act]"); if(!b||b.tagName==="INPUT") return;
@@ -2496,6 +2596,9 @@ document.addEventListener("click",async e=>{
   if (act==="dlReport") return downloadReport();
   if (act==="enablePush") return registerPush(false);
   if (act==="months") return openMonths();
+  if (act==="taskRep"){ S.taskReport=true; render(true); window.scrollTo(0,0); return; }
+  if (act==="closeRep"){ S.taskReport=false; render(true); return; }
+  if (act==="printRep"){ window.print(); return; }
   if (act==="navNoteOk"){ try{ localStorage.setItem("7g-navnote","1"); }catch(e){} render(true); return; }
   if (act==="saveEmp"||act==="copyEmp"||act==="dlTeam") return teamAction(act);
   if (act==="saveInv"||act==="copyInv") return invAction(act);
