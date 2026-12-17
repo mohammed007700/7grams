@@ -561,6 +561,17 @@ const EN = {
 "اضغط على أي شهر لعرضه.":"Tap a month to open it.",
 "لا توجد بيانات بعد.":"No data yet.",
 "آخر تحديث: {d}":"Last update: {d}",
+"مدير المنطقة":"Area manager",
+"كل المدراء":"All managers",
+"بدون مدير منطقة":"No area manager",
+"حدد مدير المنطقة لكل فرع، وأخفِ الفرع اللي ما تبيه يطلع. الفرع المخفي يختفي من القوائم والجداول والإجمالي، وبياناته تبقى محفوظة.":"Set the area manager for each branch, and hide branches you don't want shown. A hidden branch leaves the lists, tables and totals; its data stays saved.",
+"مخفي":"Hidden",
+"إخفاء":"Hide",
+"الكود":"Code",
+"اسم مدير المنطقة":"Area manager name",
+"تم إظهار الفرع.":"Branch shown.",
+"تم حفظ مدير المنطقة.":"Area manager saved.",
+"ظاهر":"shown",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -713,7 +724,7 @@ function branchStatus(ach,pace){
   if (pace>=0.9) return {c:"warn",t:"قريب من المسار"};
   return {c:"bad",t:"متأخر عن المسار"};
 }
-function branchNames(st){ return [...new Set([...Object.keys(st.doc.branches||{}),...Object.keys(st.doc.bt||{})])]; }
+function branchNames(st){ return [...new Set([...Object.keys(st.doc.branches||{}),...Object.keys(st.doc.bt||{})])].filter(brVisible); }
 function branchRows(st){
   const bt=st.doc.bt||{}, br=st.doc.branches||{}, bo=st.doc.bo||{}, frac=st.cal/st.D;
   const mk=(n,t,s,o)=>{ const exp=t*frac, rem=Math.max(t-s,0), ach=t?s/t:null, pace=exp>0?s/exp:null;
@@ -759,14 +770,23 @@ function reviewSummary(){
   const avg=!rows.length?null:cnt>0?rows.reduce((a,x)=>a+x.r.rating*(+x.r.count||0),0)/cnt:rows.reduce((a,x)=>a+x.r.rating,0)/rows.length;
   return {g,rows,cnt,avg,last:rows.reduce((a,x)=>x.r.date>a?x.r.date:a,"")};
 }
-const DEF_BRANCHES=["B02 - Dammam Cornish","B09 - Saihat","B17 - Drive Thru - Tarot","B20 - Drive Thru - Mazruaya"];
+const DEF_BR=[["RSHML","B01 - AlRashid Mall"],["AWAN","B02 - Dammam Cornish"],["CWALK","B03 - City Walk"],["NKHML","B04 - AlNakheel Mall"],["DT-AZ","B05 - Alaziziyah"],["DT-SH","B06 - AlShulah"],["DT-SM","B07 - Somu"],["DT-AJ","B08 - Ajyal"],["DT-ST","B09 - Saihat"],["DT-RK","B10 - Al Rakah"],["DT-TH","B11 - Al Tahlyiah"],["DT-QR","B13 - Qurtuba"],["DT-HM","B14 - Al Hamra"],["APT","B15 - Airport"],["DT-Hajr","B16 - Hajar"],["T02","B17 - Drive Thru - Tarot"],["DT-FI","B18 - Drive Thru - Al-Faisaliah"],["DT-SF","B19 - Drive Thru - Al SAFA"],["MZO","B20 - Drive Thru - Mazruaya"],["B21","B21 - Drive Thru - Al-Qatif"],["B22","B22 - Aramco"]];
+const DEF_BRANCHES=DEF_BR.map(x=>x[1]);
+/* per-branch settings: code, area manager, hidden */
+const brMeta = n => ((S.settings.brMeta||{})[bid(n)]) || {};
+const brCode = n => brMeta(n).code || ((DEF_BR.find(x=>x[1]===n)||[])[0]) || "";
+const brMgr = n => brMeta(n).mgr || "";
+const brHidden = n => !!brMeta(n).hidden;
+const mgrList = () => [...new Set(listBranches().map(brMgr).filter(Boolean))].sort();
+const brVisible = n => !isAdmin() || (!brHidden(n) && (!S.mgrF || brMgr(n)===S.mgrF));
 const DEF_BR_ALIAS={"سيهات":"B09 - Saihat","صيهات":"B09 - Saihat","المزروعيه":"B20 - Drive Thru - Mazruaya","مزروعيه":"B20 - Drive Thru - Mazruaya","تاروت":"B17 - Drive Thru - Tarot","كورنيشالدمام":"B02 - Dammam Cornish","الدمامالكورنيش":"B02 - Dammam Cornish","الدمام":"B02 - Dammam Cornish"};
-function mapBranch(raw){ if(!raw) return ""; const brs=allBranches(), k=canonKey(raw), a=(S.settings.branchAlias||{})[k]; if(a) return a;
+function mapBranch(raw){ if(!raw) return ""; const brs=listBranches(), k=canonKey(raw), a=(S.settings.branchAlias||{})[k]; if(a) return a;
   const ex=brs.find(b=>canonKey(b)===k); if(ex) return ex; const n=arNorm(raw);
   for(const key of Object.keys(DEF_BR_ALIAS)){ const kk=arNorm(key); if((n.includes(kk)||kk.includes(n))&&n.length>=3&&brs.includes(DEF_BR_ALIAS[key])) return DEF_BR_ALIAS[key]; }
   const lat=brs.find(b=>b.toLowerCase().split(/[^a-z]+/).some(w=>w.length>=4&&String(raw).toLowerCase().includes(w))); return lat||""; }
-const branchList = () => Array.isArray(S.settings.branches) ? S.settings.branches : DEF_BRANCHES;
-function allBranches(){
+const branchList = () => { const rm=new Set(S.settings.hiddenBranches||[]); return [...new Set([...DEF_BRANCHES,...(Array.isArray(S.settings.branches)?S.settings.branches:[])])].filter(n=>!rm.has(n)); };
+/* every branch the app knows (including hidden ones) — used by the branch settings */
+function listBranches(){
   const s=new Set(branchList()), hidden=new Set(S.settings.hiddenBranches||[]);
   Object.values(S.sales).forEach(d=>{ if(!d) return; Object.keys(d.branches||{}).forEach(n=>s.add(n)); Object.keys(d.bt||{}).forEach(n=>s.add(n)); });
   Object.values(S.wasteb).forEach(d=>d&&d.branch&&s.add(d.branch));
@@ -776,6 +796,7 @@ function allBranches(){
   hidden.forEach(n=>{ if(!branchList().includes(n)) s.delete(n); });
   return [...s].sort();
 }
+const allBranches = () => listBranches().filter(brVisible);
 function chips(){ return ""; }
 
 /* ---------- charts ---------- */
@@ -922,7 +943,7 @@ function vSales(){
   return h+"</div>";
 }
 function vWaste(){
-  const bdocs=wasteBranchDocs(S.month), names=bdocs.map(d=>d.branch), b=curWasteBranch(), ws=wasteStats(S.month,b), a=isAdmin();
+  const bdocs=wasteBranchDocs(S.month).filter(d=>brVisible(d.branch)), names=bdocs.map(d=>d.branch), b=curWasteBranch(), ws=wasteStats(S.month,b), a=isAdmin();
   let h=`<h1>${T("التوالف")}</h1><p class="sub">${T("تحليل التالف مقابل الاستلام")} · ${ML()}${b?" · "+esc(b):""}${ws&&ws.doc.period?` · ${T("الفترة: {p}",{p:`<span class="num">${esc(ws.doc.period)}</span>`})}`:""}</p><div class="stack">`;
   h+=chips(names,b);
   if (a) h+=`<div class="card soft"><div class="row"><button class="btn pri" data-act="upWaste">${T("رفع ملف التوالف")}</button>${ws&&S.dl?`<button class="btn" data-act="dlReport">${T("تنزيل التقرير Excel")}</button>`:""}${ws?`<button class="btn" data-act="delWaste">${T(b?"حذف بيانات الفرع":"حذف بيانات الشهر")}</button>`:""}</div><p class="note" style="margin:10px 0 0">${T("ارفع ملف Waste Insights كما هو، ويتحلل تلقائياً لكل فرع ويُحفظ على الشهر المختار ({m}). الملفات الثانية يفتح لها ربط الأعمدة.",{m:ML()})}</p></div>`;
@@ -2092,8 +2113,15 @@ function renderSide(){
   const b=selBranch(), R={}; branchRows(salesStats(S.month)).rows.forEach(r=>R[r.n]=r);
   btn.textContent=T("الفروع")+": "+(b||T("كل الفروع"));
   const ordered=names.slice().sort((x,y)=>((R[x]&&R[x].t?R[x].rank:999)-(R[y]&&R[y].t?R[y].rank:999))||x.localeCompare(y));
-  side.innerHTML=`<div class="side-h">${T("الفروع")}</div><button class="sb ${b?"":"on"}" data-br=""><span class="nm">${T("كل الفروع")}</span></button>`+ordered.map(n=>{ const r=R[n], rk=r&&r.t;
-    return `<button class="sb ${b===n?"on":""}" data-br="${esc(n)}">${rk?`<span class="rk${r.rank<=3?" t":""}">${r.rank}</span>`:`<span class="rk">·</span>`}<span class="nm">${esc(n)}</span>${rk?`<span class="pc num">${(r.ach*100).toFixed(0)}%</span>`:""}</button>`; }).join("");
+  const ml=mgrList(), sb=n=>{ const r=R[n], rk=r&&r.t;
+    return `<button class="sb ${b===n?"on":""}" data-br="${esc(n)}">${rk?`<span class="rk${r.rank<=3?" t":""}">${r.rank}</span>`:`<span class="rk">·</span>`}<span class="nm">${esc(n)}</span>${rk?`<span class="pc num">${(r.ach*100).toFixed(0)}%</span>`:""}</button>`; };
+  let sh=`<div class="side-h">${T("الفروع")}</div>`;
+  if (isAdmin() && ml.length) sh+=`<div class="field" style="margin:0 6px 8px"><label for="mgrF">${T("مدير المنطقة")}</label><select id="mgrF"><option value="">${T("كل المدراء")}</option>${ml.map(m=>`<option value="${esc(m)}" ${S.mgrF===m?"selected":""}>${esc(m)}</option>`).join("")}</select></div>`;
+  sh+=`<button class="sb ${b?"":"on"}" data-br=""><span class="nm">${T(S.mgrF?"كل فروع المدير":"كل الفروع")}</span></button>`;
+  if (isAdmin() && ml.length && !S.mgrF){ const grp={}; ordered.forEach(n=>{ const m=brMgr(n)||""; (grp[m]=grp[m]||[]).push(n); });
+    Object.keys(grp).sort((x,y)=>(x===""?1:0)-(y===""?1:0)||x.localeCompare(y)).forEach(m=>{ sh+=`<div class="side-h" style="margin-top:10px;font-size:12px">${m?esc(m):T("بدون مدير منطقة")}</div>`+grp[m].map(sb).join(""); }); }
+  else sh+=ordered.map(sb).join("");
+  side.innerHTML=sh;
 }
 function closeSide(){ $("side").classList.remove("open"); $("sideBack").classList.remove("on"); }
 $("brBtn").onclick=()=>{ $("side").classList.toggle("open"); $("sideBack").classList.toggle("on",$("side").classList.contains("open")); };
@@ -2132,8 +2160,11 @@ function renderMenu(){
   const brOpts=cur=>`${[...new Set([...brs,cur].filter(x=>x&&x!=="__admin"))].map(n=>`<option value="${esc(n)}" ${cur===n?"selected":""}>${esc(n)}</option>`).join("")}<option value="__admin" ${cur==="__admin"?"selected":""}>${T("مدير (كل الفروع)")}</option>`;
   const shOpts=cur=>SHIFTS.map(([k,t])=>`<option value="${k}" ${cur===k?"selected":""}>${T(t)}</option>`).join("");
   let h=`<div class="menu-h"><h2>${T("الإعدادات")}</h2><button class="btn sm" data-act="closeMenu">${T("إغلاق")}</button></div>
-    <h2>${T("الفروع")} <span class="note num">${brs.length}</span></h2>
-    <div style="margin:6px 0 10px">${brs.map(n=>`<div class="urow" style="padding:6px 0"><span class="un">${esc(n)}</span><button class="btn sm" data-act="delBranch" data-b="${esc(n)}">${T("حذف")}</button></div>`).join("")}</div>
+    <h2>${T("الفروع")} <span class="note num"><bdi dir="ltr">${N(listBranches().filter(n=>!brHidden(n)).length)} / ${N(listBranches().length)}</bdi> ${T("ظاهر")}</span></h2>
+    <p class="note" style="margin:4px 0 8px">${T("حدد مدير المنطقة لكل فرع، وأخفِ الفرع اللي ما تبيه يطلع. الفرع المخفي يختفي من القوائم والجداول والإجمالي، وبياناته تبقى محفوظة.")}</p>
+    <datalist id="mgrDl">${mgrList().map(m=>`<option value="${esc(m)}">`).join("")}</datalist>
+    <div style="margin:6px 0 10px">${listBranches().map((n,i)=>{ const hd=brHidden(n); return `<div class="ucard"${hd?' style="opacity:.6"':""}><div class="urow"><span class="un">${esc(n)}${hd?` <span class="pill mute">${T("مخفي")}</span>`:""}</span><div class="row" style="gap:4px"><button class="btn sm" data-act="togBranch" data-b="${esc(n)}">${T(hd?"إظهار":"إخفاء")}</button><button class="btn sm" data-act="delBranch" data-b="${esc(n)}">${T("حذف")}</button></div></div>
+      <div class="row" style="align-items:flex-end;margin-top:6px"><div class="field" style="flex:0 1 110px"><label for="brc-${i}">${T("الكود")}</label><input id="brc-${i}" data-brc="${esc(n)}" value="${esc(brCode(n))}" dir="ltr"></div><div class="field"><label for="brm-${i}">${T("مدير المنطقة")}</label><input id="brm-${i}" data-brm="${esc(n)}" value="${esc(brMgr(n))}" list="mgrDl" placeholder="${T("اسم مدير المنطقة")}"></div></div></div>`; }).join("")}</div>
     <div class="row" style="align-items:flex-end"><div class="field"><label for="newBr">${T("اسم فرع جديد")}</label><input id="newBr" placeholder="B05 - ..."></div><button class="btn" data-act="addBranch">${T("إضافة فرع")}</button></div>
     <p class="note" style="margin:6px 0 18px">${T("حذف الفرع من القائمة ما يحذف بياناته.")}</p>
     <h2>${T("إضافة موظف")}</h2><p class="note" style="margin:4px 0 10px">${T("كل موظف يدخل بإيميله وكلمة مرور يختارها، ويرى فرعه والأقسام المحددة له فقط.")}</p>
@@ -2150,6 +2181,13 @@ function renderMenu(){
   h+=`<div class="field" style="margin-top:18px"><label for="inAppUrl">${T("رابط التطبيق للموظفين")}</label><input id="inAppUrl" dir="ltr" value="${esc(appUrl())}"></div><div class="row" style="margin-top:8px"><button class="btn sm" data-act="saveAppUrl">${T("حفظ الرابط")}</button></div>`;
   m.innerHTML=h;
 }
+async function saveBrMeta(n,patch){ const s9=clone(S.settings), m=s9.brMeta||(s9.brMeta={}), k=bid(n); m[k]=Object.assign({},m[k]||{},patch,{n});
+  if(S.branch===n&&patch.hidden) S.branch=null; if(await save("settings","main",s9)) render(true); }
+document.addEventListener("change",async e=>{ const t=e.target; if(!t.dataset) return;
+  if (t.id==="mgrF"){ S.mgrF=t.value||null; S.branch=null; render(true); return; }
+  if (t.dataset.brc!=null&&isAdmin()){ await saveBrMeta(t.dataset.brc,{code:t.value.trim().slice(0,20)}); return; }
+  if (t.dataset.brm!=null&&isAdmin()){ const v=t.value.trim().replace(/\s+/g," ").slice(0,40); await saveBrMeta(t.dataset.brm,{mgr:v}); if(!v&&S.mgrF&&!mgrList().includes(S.mgrF)) S.mgrF=null; toast(T("تم حفظ مدير المنطقة.")); return; }
+});
 async function patchMember(id,fn){ const cur=clone(S.members[id]); if(!cur.email) cur.email=id; fn(cur); if(await save("members",id,cur)) render(true); }
 function closeMenu(){ $("menu").classList.remove("open"); $("menuBack").classList.remove("on"); }
 $("dotBtn").onclick=()=>{ $("menu").classList.add("open"); $("menuBack").classList.add("on"); };
@@ -2493,6 +2531,7 @@ document.addEventListener("click",async e=>{
     if(allBranches().some(x=>canonKey(x)===canonKey(n))){ toast(T("هذا الفرع موجود.")); return; }
     const s9=clone(S.settings); s9.branches=branchList().concat([n]); s9.hiddenBranches=(s9.hiddenBranches||[]).filter(x=>x!==n);
     if(await save("settings","main",s9)){ render(true); toast(T("تمت إضافة الفرع.")); } }
+  else if (act==="togBranch"){ const n=b.dataset.b; await saveBrMeta(n,{hidden:!brHidden(n)}); toast(T(brHidden(n)?"تم إخفاء الفرع.":"تم إظهار الفرع.")); }
   else if (act==="delBranch"){ if(b.dataset.c){ const n=b.dataset.b, s9=clone(S.settings); s9.branches=branchList().filter(x=>x!==n); s9.hiddenBranches=[...new Set((s9.hiddenBranches||[]).concat([n]))];
       if(await save("settings","main",s9)){ render(true); toast(T("تم حذف الفرع من القائمة.")); } } else { b.dataset.c="1"; b.textContent=T("تأكيد الحذف"); } }
   else if (act==="copyInvite"){ const mm=S.members[b.dataset.id]; if(!mm) return; try{ await navigator.clipboard.writeText(inviteText(Object.assign({email:b.dataset.id},mm))); toast(T("تم نسخ رسالة الدعوة.")); }catch(e){ toast(T("تعذّر النسخ.")); } }
