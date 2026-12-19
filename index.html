@@ -248,6 +248,22 @@ table.bt tr.tot td:nth-child(2){background:var(--surface)}
 .rp-gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;cursor:zoom-in;background:var(--surface)}
 .rp-gal figcaption{font-size:12px;color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media print{header.top,nav.tabs,#side,#drawer,#navBack,.no-print,.navnote{display:none!important} body{background:#fff} .card{break-inside:avoid;box-shadow:none}}
+.ek{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:820px){.ek{grid-template-columns:repeat(2,1fr)}}
+.ekc{background:var(--card,#fff);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.ekc small{color:var(--muted);font-size:13px}
+.ekc b{font-size:28px;line-height:1.1}
+.ef{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+@media(max-width:820px){.ef{grid-template-columns:repeat(2,1fr)}.ef .field:first-child{grid-column:1/-1}}
+.ef .field{margin:0}
+.eg{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card,#fff)}
+.eg-h{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--surface)}
+.erow{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;border:0;border-top:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.erow:hover{background:var(--surface)}
+.erow .tt{flex:1;min-width:0;display:flex;flex-direction:column}
+.erow .tt .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eav{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;border:1px solid var(--line)}
+.eav.ini{display:grid;place-items:center;background:var(--brand-soft,#f6e3e3);color:var(--brand);font-weight:700}
 .hamb{border:0;background:none;padding:6px;cursor:pointer;display:flex;color:var(--ink);border-radius:10px}
 .hamb.none{display:none}
 .hamb svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
@@ -663,6 +679,23 @@ const EN = {
 "جارٍ حفظ الشهادات…":"Saving certificates…",
 "تم حفظ الشهادات الصحية لـ {n} موظف.":"Health certificates saved for {n} staff.",
 "تعذّر حفظ {n}.":"{n} could not be saved.",
+"طريقة الرفع":"How uploading works",
+"الموظفين على رأس العمل":"Staff on duty",
+"في إجازة الآن":"On leave now",
+"حسب الإجازات المسجلة":"From recorded leaves",
+"وثائق منتهية أو قربت":"Documents expired or due",
+"الشهادة الصحية · الإقامة · العقد":"Health certificate · Iqama · Contract",
+"قيد المغادرة":"Leaving",
+"استقالات وإنهاء خدمات":"Resignations and terminations",
+"بحث":"Search",
+"الاسم أو الرقم الوظيفي":"Name or employee number",
+"الكفيل":"Sponsor",
+"على رأس العمل":"On duty",
+"في إجازة":"On leave",
+"لا يوجد موظفين بهذا الفلتر":"No staff match this filter",
+"الجنسية":"Nationality",
+"{m} شهر":"{m} mo",
+"{y} سنة":"{y} yr",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -865,6 +898,8 @@ const DEF_BR=[["RSHML","B01 - AlRashid Mall"],["AWAN","B02 - Dammam Cornish"],["
 const DEF_BRANCHES=DEF_BR.map(x=>x[1]);
 /* per-branch settings: code, area manager, hidden */
 const brMeta = n => ((S.settings.brMeta||{})[bid(n)]) || {};
+const BR_AR={"B01 - AlRashid Mall":"الراشد مول","B02 - Dammam Cornish":"كورنيش الدمام","B03 - City Walk":"سيتي ووك","B04 - AlNakheel Mall":"النخيل مول","B05 - Alaziziyah":"العزيزية","B06 - AlShulah":"الشعلة","B07 - Somu":"سمو","B08 - Ajyal":"أجيال","B09 - Saihat":"سيهات","B10 - Al Rakah":"الراكة","B11 - Al Tahlyiah":"التحلية","B13 - Qurtuba":"قرطبة","B14 - Al Hamra":"الحمراء","B15 - Airport":"المطار","B16 - Hajar":"هجر","B17 - Drive Thru - Tarot":"تاروت","B18 - Drive Thru - Al-Faisaliah":"الفيصلية","B19 - Drive Thru - Al SAFA":"الصفا","B20 - Drive Thru - Mazruaya":"المزروعية","B21 - Drive Thru - Al-Qatif":"القطيف","B22 - Aramco":"أرامكو"};
+const brLabel = n => LANG==="ar"&&BR_AR[n] ? BR_AR[n]+" · "+(n.match(/^B\d+/)||[""])[0] : n;
 const brCode = n => brMeta(n).code || ((DEF_BR.find(x=>x[1]===n)||[])[0]) || "";
 const brMgr = n => brMeta(n).mgr || "";
 const brHidden = n => !!brMeta(n).hidden;
@@ -1785,7 +1820,7 @@ function fmtDate(v){ if(!v) return ""; const p=String(v).split("-"); if(p.length
 function daysTo(v){ if(!/^\d{4}-\d{2}-\d{2}$/.test(v||"")) return null; return Math.round((Date.parse(v)-Date.parse(todayKey))/864e5); }
 function expAlerts(e){ return EF.filter(f=>f.x&&e[f.k]).map(f=>({f,d:daysTo(e[f.k])})).filter(a=>a.d!=null&&a.d<=60); }
 const expPill = a => a.d<0 ? `<span class="pill bad">${esc(L(a.f.l))}: ${T("منتهية")}</span>` : `<span class="pill ${a.d<=30?"bad":"warn"}">${esc(L(a.f.l))}: ${T("تنتهي خلال {n} يوم",{n:N(a.d)})}</span>`;
-function serviceText(v){ if(!/^\d{4}-\d{2}-\d{2}$/.test(v||"")) return ""; const a=new Date(v), b=new Date(todayKey); let m=(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth()); if(b.getDate()<a.getDate()) m--; if(m<0) return ""; return T("{y} سنة و{m} شهر",{y:N(Math.floor(m/12)),m:N(m%12)}); }
+function serviceText(v){ if(!/^\d{4}-\d{2}-\d{2}$/.test(v||"")) return ""; const a=new Date(v), b=new Date(todayKey); let m=(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth()); if(b.getDate()<a.getDate()) m--; if(m<0) return ""; const y=Math.floor(m/12), mo=m%12; if(!y) return T("{m} شهر",{m:N(Math.max(mo,0))}); if(!mo) return T("{y} سنة",{y:N(y)}); return T("{y} سنة و{m} شهر",{y:N(y),m:N(mo)}); }
 function myEmployee(){ const em=S.email; return Object.keys(S.employees).map(k=>Object.assign({id:k},S.employees[k])).find(e=>String(e.email||"").toLowerCase()===em)||null; }
 let DOCS_UNSUB=null;
 function loadDocs(e){ if(!S.db||!e) return; if(S.docsFor===e.id) return; S.docsFor=e.id; S.empdocs=null; if(DOCS_UNSUB){ try{ DOCS_UNSUB(); }catch(x){} DOCS_UNSUB=null; }
@@ -1839,17 +1874,41 @@ function vProfile(){
   if (S.hcBatch) return `<h1>${T("الشهادات الصحية")}</h1><div class="stack">${hcBatchView()}</div>`;
   const list=Object.keys(S.employees).map(k=>Object.assign({id:k},S.employees[k]));
   if (S.empOpen){ const e=list.find(x=>x.id===S.empOpen); if(e) return `<h1>${T("ملفات الموظفين")}</h1><div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="backEmp">${T("رجوع للقائمة")}</button></div><div class="stack">${empCard(e,true)}</div>`; S.empOpen=null; }
-  const b=selBranch(), qv=(S.empQ||"").trim().toLowerCase();
-  const shown=list.filter(e=>(!b||e.branch===b)&&(!qv||[e.name,e.no,e.email,e.phone].some(x=>String(x||"").toLowerCase().includes(qv)))).sort((x,y)=>String(x.branch||"").localeCompare(String(y.branch||""))||String(x.name||"").localeCompare(String(y.name||"")));
-  const alerts=list.map(e=>({e,a:expAlerts(e)})).filter(x=>x.a.length);
-  let h=`<h1>${T("ملفات الموظفين")}</h1><p class="sub">${T("كل موظف يرى ملفه فقط في خانة «بياناتي»")}${b?" · "+esc(b):""}</p><div class="stack">
+  const isOut = e => /استقال|انهاء|إنهاء|مغادر|منتهي الخدم|resign|terminat|leav(ing|er)/i.test(String(e.status||""));
+  const onLeave = e => { if(e.extra&&/^(نعم|yes|1|true)$/i.test(String(e.extra["إجازة حالية"]||"").trim())) return true;
+    return Object.entries(e.sheets||{}).some(([t,rs])=>/اجاز|إجاز|leave/i.test(t)&&rs.some(r=>{ const f=r["من"]||r["from"]||r["From"], to=r["إلى"]||r["الى"]||r["to"]||r["To"]; return f&&to&&String(f)<=todayKey&&String(to)>=todayKey; })); };
+  const stOf = e => isOut(e)?"out":onLeave(e)?"leave":"active";
+  const F=S.empF||(S.empF={br:"",sp:"",nat:"",st:"active"}); const b=selBranch(); if(b&&F.br!==b&&!F._t) F.br=b;
+  const qv=(S.empQ||"").trim().toLowerCase();
+  const pass=e=>(!F.br||e.branch===F.br)&&(!F.sp||String(e.sponsor||"")===F.sp)&&(!F.nat||String(e.nat||"")===F.nat)&&(!F.st||(F.st==="active"?stOf(e)!=="out":stOf(e)===F.st))&&(!qv||[e.name,e.nameEn,e.no,e.email,e.phone,e.idno].some(x=>String(x||"").toLowerCase().includes(qv)));
+  const shown=list.filter(pass);
+  const act=list.filter(e=>stOf(e)!=="out"), natC={}; act.forEach(e=>{ const k=String(e.nat||T("غير محدد")); natC[k]=(natC[k]||0)+1; });
+  const docsBad=list.filter(e=>!isOut(e)&&expAlerts(e).some(a=>a.d<=30)).length, leaveN=list.filter(e=>stOf(e)==="leave").length, outN=list.filter(isOut).length;
+  const opts=(arr,cur)=>arr.map(([v,l])=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(l)}</option>`).join("");
+  const cntBy=k=>{ const c={}; list.forEach(e=>{ const v=String(e[k]||""); if(v) c[v]=(c[v]||0)+1; }); return Object.entries(c).sort((a,b)=>b[1]-a[1]); };
+  let h=`<h1>${T("ملفات الموظفين")}</h1><p class="sub">${T("كل موظف يرى ملفه فقط في خانة «بياناتي»")}</p><div class="stack">
     <div class="card soft"><div class="row"><button class="btn" data-act="newEmp">${T("إضافة موظف")}</button><button class="btn pri" data-act="upEmpPdfs">${T("رفع ملفات PDF")}</button><button class="btn" data-act="upEmpXls">${T("رفع ملف Excel")}</button><button class="btn" data-act="upHcAll">${T("رفع الشهادات الصحية (ملف واحد للكل)")}</button><span class="note">${T("{n} موظف",{n:N(list.length)})}</span></div>
-    <p class="note" style="margin:10px 0 0">${T("ملفات PDF تُقرأ تلقائياً وتتعبأ منها بيانات الموظف (الاسم، الرقم، الجنسية، الهوية، الشهادة الصحية، الجوال، الإيميل، التواريخ...) مع صورته، ثم تراجعها وتحفظ. تقدر تختار عدة ملفات.")}</p>
-    <p class="note" style="margin:6px 0 0">${T("ملف Excel يضيف أو يحدّث بيانات عدة موظفين مرة واحدة (حسب الرقم الوظيفي أو الإيميل). ملف PDF يُرفق داخل ملف موظف محدد: افتح الموظف ثم «رفع ملف PDF».")}</p></div>`;
+    <details style="margin-top:8px"><summary class="note" style="cursor:pointer">${T("طريقة الرفع")}</summary><p class="note" style="margin:8px 0 0">${T("ملفات PDF تُقرأ تلقائياً وتتعبأ منها بيانات الموظف (الاسم، الرقم، الجنسية، الهوية، الشهادة الصحية، الجوال، الإيميل، التواريخ...) مع صورته، ثم تراجعها وتحفظ. تقدر تختار عدة ملفات.")}</p>
+    <p class="note" style="margin:6px 0 0">${T("ملف Excel يضيف أو يحدّث بيانات عدة موظفين مرة واحدة (حسب الرقم الوظيفي أو الإيميل). ملف PDF يُرفق داخل ملف موظف محدد: افتح الموظف ثم «رفع ملف PDF».")}</p></details></div>`;
   { const all=listBranches(), unk=list.filter(e=>e.branch&&!all.includes(e.branch)), fx=unk.filter(e=>mapBranch(e.branch));
     if (unk.length) h+=`<div class="insight">${T("{n} موظف فرعهم مكتوب بشكل ما يطابق فروع التطبيق.",{n:N(unk.length)})} ${fx.length?`<button class="btn sm pri" data-act="fixEmpBr">${T("ربط {n} تلقائياً",{n:N(fx.length)})}</button>`:""}${unk.length>fx.length?"<br>"+T("الباقي افتحهم وانقلهم للفرع الصحيح."):""}</div>`; }
-  if (alerts.length) h+=`<div class="card"><div class="card-h"><h2>${T("وثائق قاربت على الانتهاء")}</h2><span class="pill bad">${N(alerts.length)}</span></div>${alerts.map(x=>`<button class="trow" data-emp="${esc(x.e.id)}"><span class="tt"><b>${esc(x.e.name||"")}</b><span class="note">${esc(x.e.branch||"")}</span></span><span class="row" style="justify-content:flex-end">${x.a.map(expPill).join("")}</span></button>`).join("")}</div>`;
-  h+=`<div class="card"><div class="field" style="margin-bottom:8px"><label for="empQ">${T("بحث بالاسم أو الرقم")}</label><input id="empQ" value="${esc(S.empQ||"")}"></div>${shown.length?shown.map(e=>{ const al=expAlerts(e); return `<button class="trow" data-emp="${esc(e.id)}"><span class="tt"><b>${esc(e.name||"")}</b><span class="note">${esc(e.title||"")}${" · "+esc(e.branch||T("بدون فرع"))}${e.no?` · <span class="num">#${esc(e.no)}</span>`:""}</span></span>${al.length?`<span class="pill ${al.some(x=>x.d<=30)?"bad":"warn"}">${N(al.length)}</span>`:""}</button>`; }).join(""):`<p class="note" style="margin:0">${T("لا يوجد موظفون مطابقون.")}</p>`}${b&&list.length>shown.length&&!qv?`<div class="row" style="margin-top:12px"><span class="note">${T("يوجد {n} موظف في فروع أخرى أو بدون فرع.",{n:N(list.length-shown.length)})}</span><button class="btn sm" data-br="">${T("عرض كل الفروع")}</button></div>`:""}</div>`;
+  h+=`<div class="ek">
+    <div class="ekc"><small>${T("الموظفين على رأس العمل")}</small><b>${N(act.length)}</b><div class="row" style="gap:6px;margin-top:6px">${Object.entries(natC).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>`<span class="pill ${/سعود|saudi/i.test(k)?"good":"mute"}">${N(v)} ${esc(k)} · ${pct(v/(act.length||1),0)}</span>`).join("")}</div></div>
+    <div class="ekc"><small>${T("في إجازة الآن")}</small><b>${N(leaveN)}</b><span class="note">${T("حسب الإجازات المسجلة")}</span></div>
+    <div class="ekc"><small>${T("وثائق منتهية أو قربت")}</small><b style="color:${docsBad?"var(--bad)":"inherit"}">${N(docsBad)}</b><span class="note">${T("الشهادة الصحية · الإقامة · العقد")}</span></div>
+    <div class="ekc"><small>${T("قيد المغادرة")}</small><b>${N(outN)}</b><span class="note">${T("استقالات وإنهاء خدمات")}</span></div></div>
+  <div class="ef">
+    <div class="field"><label for="empQ">${T("بحث")}</label><input id="empQ" value="${esc(S.empQ||"")}" placeholder="${T("الاسم أو الرقم الوظيفي")}"></div>
+    <div class="field"><label for="efBr">${T("الفرع")}</label><select id="efBr" data-ef2="br">${opts([["",T("كل الفروع")],...listBranches().filter(n=>list.some(e=>e.branch===n)).map(n=>[n,brLabel(n)])],F.br)}</select></div>
+    <div class="field"><label for="efSp">${T("الكفيل")}</label><select id="efSp" data-ef2="sp">${opts([["",T("الكل")],...cntBy("sponsor").map(([v,c])=>[v,v+" ("+c+")"])],F.sp)}</select></div>
+    <div class="field"><label for="efNat">${T("الجنسية")}</label><select id="efNat" data-ef2="nat">${opts([["",T("الكل")],...cntBy("nat").map(([v,c])=>[v,v+" ("+c+")"])],F.nat)}</select></div>
+    <div class="field"><label for="efSt">${T("الحالة")}</label><select id="efSt" data-ef2="st">${opts([["",T("الكل")],["active",T("على رأس العمل")],["leave",T("في إجازة")],["out",T("قيد المغادرة")]],F.st)}</select></div></div>`;
+  if (!shown.length) h+=`<div class="card soft empty"><b>${T("لا يوجد موظفين بهذا الفلتر")}</b></div>`;
+  const groups={}; shown.forEach(e=>{ const k=e.branch||""; (groups[k]=groups[k]||[]).push(e); });
+  Object.keys(groups).sort((x,y)=>(x?0:1)-(y?0:1)||x.localeCompare(y)).forEach(g=>{ const rs=groups[g].sort((x,y)=>String(x.name||"").localeCompare(String(y.name||"")));
+    h+=`<div class="eg"><div class="eg-h"><b>${g?esc(brLabel(g)):T("بدون فرع")}</b><span class="note">${T("{n} موظف",{n:N(rs.length)})}</span></div>${rs.map(e=>{ const al=expAlerts(e).sort((a,b)=>a.d-b.d), st=stOf(e), sv=serviceText(e.hire);
+      const av=e.photo?`<img class="eav" alt="" src="${esc(e.photo)}">`:`<span class="eav ini">${esc((String(e.name||"?").trim()[0]||"?").toUpperCase())}</span>`;
+      return `<button class="erow" data-emp="${esc(e.id)}">${av}<span class="tt"><b>${esc(e.name||"")}</b><span class="note">${[e.title?esc(e.title):"",e.no?`<span class="num">#${esc(e.no)}</span>`:"",sv,e.nat?esc(e.nat):""].filter(Boolean).join(" · ")}</span></span><span class="row" style="gap:6px;justify-content:flex-end">${st==="leave"?`<span class="pill warn">${T("في إجازة")}</span>`:st==="out"?`<span class="pill mute">${T("قيد المغادرة")}</span>`:""}${al[0]?expPill(al[0]):""}</span></button>`; }).join("")}</div>`; });
   return h+"</div>";
 }
 /* reads the employee sheet's headers by itself (Arabic or English, any spelling of hamza/taa marbuta) */
@@ -2041,6 +2100,7 @@ function nameFromFile(fn){
   return {name,no};
 }
 
+document.addEventListener("change",e=>{ const k=e.target.dataset&&e.target.dataset.ef2; if(!k) return; const F=S.empF||(S.empF={br:"",sp:"",nat:"",st:"active"}); F[k]=e.target.value; if(k==="br") F._t=1; render(true); });
 document.addEventListener("input",e=>{ if(e.target.id==="empQ"){ S.empQ=e.target.value; const pos=e.target.selectionStart; render(true); const i=$("empQ"); if(i){ i.focus(); try{ i.setSelectionRange(pos,pos); }catch(x){} } } });
 /* ---------- read employee-file PDFs (OCR) ---------- */
 const AR_MONTHS=[["يناير","كانون الثاني"],["فبراير","شباط"],["مارس","آذار"],["أبريل","ابريل","نيسان"],["مايو","أيار"],["يونيو","حزيران"],["يوليو","تموز"],["أغسطس","اغسطس","آب"],["سبتمبر","أيلول"],["أكتوبر","اكتوبر","تشرين الأول"],["نوفمبر","تشرين الثاني"],["ديسمبر","كانون الأول"]];
