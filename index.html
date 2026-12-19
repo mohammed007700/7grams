@@ -696,6 +696,11 @@ const EN = {
 "الجنسية":"Nationality",
 "{m} شهر":"{m} mo",
 "{y} سنة":"{y} yr",
+"انحفظت شهادات {n} موظف تلقائياً في ملفاتهم.":"Certificates for {n} staff were saved straight into their files.",
+"باقي {n} صفحة ما تأكدت من صاحبها، اخترها تحت.":"{n} pages have no certain owner — pick them below.",
+"جارٍ حفظ الشهادات في ملفات الموظفين…":"Saving certificates into staff files…",
+"انحفظت شهادات {n} موظف تلقائياً في ملفاتهم (مطابقة برقم الهوية أو رقم الشهادة أو الاسم كامل). هذي الصفحات الباقية ما تأكد التطبيق من صاحبها.":"Certificates for {n} staff were saved automatically (matched by ID, certificate number or full name). The app was not sure who these remaining pages belong to.",
+"اختر صاحب كل صفحة، أو اتركها «تجاهل». ما ينحفظ شي من هذي الصفحات إلا لما تضغط حفظ.":"Pick the owner of each page, or leave it on “ignore”. Nothing from these pages is saved until you press save.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -2034,20 +2039,29 @@ async function hcBatchRead(files){
     if (need.length){ ocrStatus(T("جارٍ قراءة الشهادات بالذكاء… أول مرة تاخذ دقيقة")); const w=await getWorker();
       for(let i=0;i<need.length;i++){ S.ocrPage=i; ocrStatus(T("جارٍ قراءة الشهادة {a} من {b}",{a:N(i+1),b:N(need.length)})); const r=await w.recognize(need[i].c); need[i].text=(r&&r.data&&r.data.text)||""; } }
     const out=pages.map(p=>{ const m=hcMatch(p.text); let img=p.c.toDataURL("image/jpeg",0.6); if(img.length>600000){ const t=document.createElement("canvas"); t.width=Math.round(p.c.width*0.65); t.height=Math.round(p.c.height*0.65); t.getContext("2d").drawImage(p.c,0,0,t.width,t.height); img=t.toDataURL("image/jpeg",0.55); }
-      return {img,src:p.src,id:m.id,how:m.how,hint:m.hint||"",exp:hcExpiry(p.text),ids:digitsOf(p.text)}; });
+      return {img,src:p.src,id:m.id,how:m.how,v:m.v||0,hint:m.hint||"",exp:hcExpiry(p.text),ids:digitsOf(p.text)}; });
     /* a page with nothing that identifies anyone right after a matched page is usually the back of the same certificate */
     out.forEach((p,i)=>{ const pv=out[i-1]; if(!p.id&&p.how==="none"&&pv&&pv.id&&pv.how!=="prev"&&pv.how!=="manual"&&!p.ids.length&&!p.exp){ p.id=pv.id; p.how="prev"; } });
-    S.hcBatch={file:files.map(f=>f.name).join("، "),pages:out}; closeModal(); S.empOpen=null; render(true); window.scrollTo(0,0);
+    /* certain matches go straight into each employee's file; only the uncertain pages wait for review */
+    const sure=p=>p.id&&(p.how==="id"||p.how==="hc"||(p.how==="name"&&p.v>=0.99));
+    out.forEach((p,i)=>{ if(p.how==="prev"&&sure(out[i-1])) p.sure=true; else p.sure=sure(p); });
+    const fileN=files.map(f=>f.name).join("، "), auto=out.filter(p=>p.sure), rest=out.filter(p=>!p.sure);
+    const r=auto.length?await hcSaveAll(auto):{n:0,fail:0,names:[]};
+    closeModal(); S.empOpen=null; S.docsFor=null;
+    const msg=T("انحفظت شهادات {n} موظف تلقائياً في ملفاتهم.",{n:N(r.n)})+(r.fail?" "+T("تعذّر حفظ {n}.",{n:N(r.fail)}):"");
+    if (rest.length){ S.hcBatch={file:fileN,pages:rest,done:r}; render(true); window.scrollTo(0,0); toast(msg+" "+T("باقي {n} صفحة ما تأكدت من صاحبها، اخترها تحت.",{n:N(rest.length)})); }
+    else { S.hcBatch=null; render(true); toast(msg); }
   }catch(err){ closeModal(); toast(T("تعذّر قراءة الملف ({c}).",{c:(err&&err.message)||"error"})); }
 }
 function hcBatchView(){
   const B=S.hcBatch, emps=Object.keys(S.employees).map(k=>Object.assign({id:k},S.employees[k])).sort((a,b)=>String(a.branch||"").localeCompare(String(b.branch||""))||String(a.name||"").localeCompare(String(b.name||"")));
   const cnt={}; B.pages.forEach(p=>{ if(p.id) cnt[p.id]=(cnt[p.id]||0)+1; });
   const HOW={id:["good","مطابقة برقم الهوية"],hc:["good","مطابقة برقم الشهادة"],name:["good","مطابقة بالاسم"],prev:["warn","تكملة الصفحة اللي قبلها"],guess:["bad","غير مؤكد — اختر الموظف"],none:["bad","ما انعرف صاحبها — اختر الموظف"],manual:["good","اختيار يدوي"]};
-  const ok=B.pages.filter(p=>p.id).length, bad=B.pages.length-ok, people=Object.keys(cnt).length, missing=emps.filter(e=>!cnt[e.id]);
+  const ok=B.pages.filter(p=>p.id).length, bad=B.pages.length-ok, people=Object.keys(cnt).length, missing=B.done?[]:emps.filter(e=>!cnt[e.id]);
   let h=`<div class="card"><div class="card-h"><h2>${T("مراجعة الشهادات قبل الحفظ")}</h2><span class="note">${esc(B.file)}</span></div>
     <div class="grid g3">${kpi(T("الصفحات"),N(B.pages.length))}${kpi(T("تم ربطها"),N(ok),T("{n} موظف",{n:N(people)}))}${kpi(T("تحتاج اختيار"),N(bad))}</div>
-    <p class="note" style="margin:10px 0 0">${T("كل صفحة انقرأت وانربطت بصاحبها برقم الهوية أو رقم الشهادة أو الاسم. راجع الأحمر واختر صاحبه، أو اتركه «تجاهل». ما ينحفظ شي إلا لما تضغط حفظ.")}</p>
+    ${B.done?`<div class="insight" style="margin-top:10px">${T("انحفظت شهادات {n} موظف تلقائياً في ملفاتهم (مطابقة برقم الهوية أو رقم الشهادة أو الاسم كامل). هذي الصفحات الباقية ما تأكد التطبيق من صاحبها.",{n:N(B.done.n)})}</div>`:""}
+    <p class="note" style="margin:10px 0 0">${T("اختر صاحب كل صفحة، أو اتركها «تجاهل». ما ينحفظ شي من هذي الصفحات إلا لما تضغط حفظ.")}</p>
     <div class="row" style="margin-top:12px"><button class="btn pri" data-act="hcSave" ${ok?"":"disabled"}>${T("حفظ الشهادات ({n} موظف)",{n:N(people)})}</button><button class="btn" data-act="hcCancel">${T("إلغاء")}</button></div></div>`;
   h+=B.pages.map((p,i)=>{ const hw=HOW[p.how]||HOW.none, e=p.id&&S.employees[p.id], dup=p.id&&cnt[p.id]>1;
     return `<div class="card"><div class="row" style="align-items:flex-start;flex-wrap:nowrap;gap:14px"><img alt="" src="${esc(p.img)}" data-hcz="${i}" style="width:120px;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex:none">
@@ -2064,16 +2078,20 @@ document.addEventListener("change",e=>{ const t=e.target; if(!S.hcBatch||!t.data
   if (t.dataset.hce!=null){ S.hcBatch.pages[+t.dataset.hce].exp=t.value; } });
 document.addEventListener("click",e=>{ const z=e.target.closest("[data-hcz]"); if(!z||!S.hcBatch) return; const p=S.hcBatch.pages[+z.dataset.hcz]; $("sheet").innerHTML=`<img alt="" style="width:100%;border-radius:10px" src="${esc(p.img)}"><div class="row" style="margin-top:10px"><button class="btn" id="zClose">${T("إغلاق")}</button></div>`; $("modal").classList.add("on"); $("zClose").onclick=closeModal; });
 async function hcBatchSave(){
-  const B=S.hcBatch; if(!B||!S.db) return; const by={}; B.pages.forEach(p=>{ if(p.id) (by[p.id]=by[p.id]||[]).push(p); });
-  let n=0, fail=0; ocrStatus(T("جارٍ حفظ الشهادات…"));
+  const B=S.hcBatch; if(!B||!S.db) return; ocrStatus(T("جارٍ حفظ الشهادات…")); const r=await hcSaveAll(B.pages.filter(p=>p.id));
+  closeModal(); S.hcBatch=null; S.docsFor=null; render(true);
+  toast(T("تم حفظ الشهادات الصحية لـ {n} موظف.",{n:N(r.n)})+(r.fail?" "+T("تعذّر حفظ {n}.",{n:N(r.fail)}):""));
+}
+async function hcSaveAll(pages){
+  const by={}; pages.forEach(p=>{ if(p.id) (by[p.id]=by[p.id]||[]).push(p); });
+  let n=0, fail=0; ocrStatus(T("جارٍ حفظ الشهادات في ملفات الموظفين…"));
   for(const id of Object.keys(by)){ const e=S.employees[id]; if(!e) continue;
     try{ const sn=await S.db.collection("empdocs").where("emp","==",id).get(); for(const x of sn.docs) if(x.data().kind==="hc") await x.ref.delete();
       const base=id+"_hc_"+Date.now().toString(36); const ps=by[id].slice(0,4);
       for(let i=0;i<ps.length;i++) await S.db.doc("empdocs/"+base+"_"+(i+1)).set({emp:id,email:String(e.email||"").toLowerCase(),kind:"hc",file:T("الشهادة الصحية"),page:i+1,img:ps[i].img,at:todayKey});
       const ex=ps.map(p=>p.exp).filter(Boolean).sort().pop(); if(ex&&ex!==e.hcexp) await save("employees",id,Object.assign({},e,{hcexp:ex,updatedAt:todayKey}));
       n++; }catch(err){ fail++; } }
-  closeModal(); S.hcBatch=null; S.docsFor=null; render(true);
-  toast(T("تم حفظ الشهادات الصحية لـ {n} موظف.",{n:N(n)})+(fail?" "+T("تعذّر حفظ {n}.",{n:N(fail)}):""));
+  return {n,fail};
 }
 async function uploadHc(file){
   const id=S.empOpen, e=S.employees[id]; if(!e||!S.db) return; toast(T("جارٍ تجهيز الملف…"));
