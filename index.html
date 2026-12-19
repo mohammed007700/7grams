@@ -330,6 +330,7 @@ nav.tabs button.on::before{content:"";position:absolute;top:-1px;width:28px;heig
 <input type="file" id="fileEmpXls" accept=".xlsx,.xls,.csv" hidden>
 <input type="file" id="fileEmpPdf" accept="application/pdf,.pdf" hidden>
 <input type="file" id="fileHc" accept="application/pdf,.pdf,image/*" hidden>
+<input type="file" id="fileHcAll" accept="application/pdf,.pdf,image/*" multiple hidden>
 <input type="file" id="fileEmpPdfs" accept="application/pdf,.pdf" multiple hidden>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast" role="status"></div>
@@ -634,6 +635,34 @@ const EN = {
 "ربط {n} تلقائياً":"Link {n} automatically",
 "الباقي افتحهم وانقلهم للفرع الصحيح.":"Open the rest and move them to the right branch.",
 "والجداول: {l}.":"Also sheets: {l}.",
+"رفع الشهادات الصحية (ملف واحد للكل)":"Upload health certificates (one file for all)",
+"الشهادات الصحية":"Health certificates",
+"جارٍ قراءة الصفحات… {a} من {b}":"Reading pages… {a} of {b}",
+"جارٍ قراءة الشهادات بالذكاء… أول مرة تاخذ دقيقة":"Reading the certificates… the first time takes a minute",
+"جارٍ قراءة الشهادة {a} من {b}":"Reading certificate {a} of {b}",
+"تعذّر قراءة الملف ({c}).":"Could not read the file ({c}).",
+"مطابقة برقم الهوية":"Matched by ID number",
+"مطابقة برقم الشهادة":"Matched by certificate number",
+"مطابقة بالاسم":"Matched by name",
+"تكملة الصفحة اللي قبلها":"Continues the previous page",
+"غير مؤكد — اختر الموظف":"Not sure — pick the employee",
+"ما انعرف صاحبها — اختر الموظف":"Owner unknown — pick the employee",
+"اختيار يدوي":"Picked by hand",
+"مراجعة الشهادات قبل الحفظ":"Review certificates before saving",
+"الصفحات":"Pages",
+"تم ربطها":"Linked",
+"تحتاج اختيار":"Need a choice",
+"كل صفحة انقرأت وانربطت بصاحبها برقم الهوية أو رقم الشهادة أو الاسم. راجع الأحمر واختر صاحبه، أو اتركه «تجاهل». ما ينحفظ شي إلا لما تضغط حفظ.":"Each page was read and linked to its owner by ID number, certificate number or name. Check the red ones and pick the owner, or leave them on “ignore”. Nothing is saved until you press save.",
+"حفظ الشهادات ({n} موظف)":"Save certificates ({n} staff)",
+"— تجاهل هذه الصفحة —":"— Ignore this page —",
+"الأقرب":"closest",
+"{n} صفحات لنفس الموظف":"{n} pages for the same employee",
+"انتهاء الشهادة":"Certificate expiry",
+"المسجل حالياً: {d}":"Currently recorded: {d}",
+"{n} موظف ما لقيت لهم شهادة في الملف: {l}":"{n} staff have no certificate in the file: {l}",
+"جارٍ حفظ الشهادات…":"Saving certificates…",
+"تم حفظ الشهادات الصحية لـ {n} موظف.":"Health certificates saved for {n} staff.",
+"تعذّر حفظ {n}.":"{n} could not be saved.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -1807,13 +1836,14 @@ function vProfile(){
     if (!e) return h+`<div class="card soft empty"><b>${T("لم تُضف بياناتك بعد")}</b>${T("لا يوجد ملف مرتبط بإيميلك: {e}",{e:`<bdi dir="ltr">${esc(S.email)}</bdi>`})}<br>${T("المدير يربط ملفك بإضافة هذا الإيميل في خانة البريد الإلكتروني داخل ملفك.")}</div></div>`;
     return h+empCard(e,false)+"</div>"; }
   if (S.empEdit) return `<h1>${T("ملفات الموظفين")}</h1><div class="stack">${empForm(S.empEdit)}</div>`;
+  if (S.hcBatch) return `<h1>${T("الشهادات الصحية")}</h1><div class="stack">${hcBatchView()}</div>`;
   const list=Object.keys(S.employees).map(k=>Object.assign({id:k},S.employees[k]));
   if (S.empOpen){ const e=list.find(x=>x.id===S.empOpen); if(e) return `<h1>${T("ملفات الموظفين")}</h1><div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="backEmp">${T("رجوع للقائمة")}</button></div><div class="stack">${empCard(e,true)}</div>`; S.empOpen=null; }
   const b=selBranch(), qv=(S.empQ||"").trim().toLowerCase();
   const shown=list.filter(e=>(!b||e.branch===b)&&(!qv||[e.name,e.no,e.email,e.phone].some(x=>String(x||"").toLowerCase().includes(qv)))).sort((x,y)=>String(x.branch||"").localeCompare(String(y.branch||""))||String(x.name||"").localeCompare(String(y.name||"")));
   const alerts=list.map(e=>({e,a:expAlerts(e)})).filter(x=>x.a.length);
   let h=`<h1>${T("ملفات الموظفين")}</h1><p class="sub">${T("كل موظف يرى ملفه فقط في خانة «بياناتي»")}${b?" · "+esc(b):""}</p><div class="stack">
-    <div class="card soft"><div class="row"><button class="btn" data-act="newEmp">${T("إضافة موظف")}</button><button class="btn pri" data-act="upEmpPdfs">${T("رفع ملفات PDF")}</button><button class="btn" data-act="upEmpXls">${T("رفع ملف Excel")}</button><span class="note">${T("{n} موظف",{n:N(list.length)})}</span></div>
+    <div class="card soft"><div class="row"><button class="btn" data-act="newEmp">${T("إضافة موظف")}</button><button class="btn pri" data-act="upEmpPdfs">${T("رفع ملفات PDF")}</button><button class="btn" data-act="upEmpXls">${T("رفع ملف Excel")}</button><button class="btn" data-act="upHcAll">${T("رفع الشهادات الصحية (ملف واحد للكل)")}</button><span class="note">${T("{n} موظف",{n:N(list.length)})}</span></div>
     <p class="note" style="margin:10px 0 0">${T("ملفات PDF تُقرأ تلقائياً وتتعبأ منها بيانات الموظف (الاسم، الرقم، الجنسية، الهوية، الشهادة الصحية، الجوال، الإيميل، التواريخ...) مع صورته، ثم تراجعها وتحفظ. تقدر تختار عدة ملفات.")}</p>
     <p class="note" style="margin:6px 0 0">${T("ملف Excel يضيف أو يحدّث بيانات عدة موظفين مرة واحدة (حسب الرقم الوظيفي أو الإيميل). ملف PDF يُرفق داخل ملف موظف محدد: افتح الموظف ثم «رفع ملف PDF».")}</p></div>`;
   { const all=listBranches(), unk=list.filter(e=>e.branch&&!all.includes(e.branch)), fx=unk.filter(e=>mapBranch(e.branch));
@@ -1910,6 +1940,82 @@ async function attachPdf(id,e,file,r){
 }
 async function imageToJpeg(file){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file), im=new Image(); im.onload=()=>{ const mx=1400, k=Math.min(1,mx/Math.max(im.width,im.height)), c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
   const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url); let q=0.75, d=c.toDataURL("image/jpeg",q); while(d.length>600000&&q>0.3){ q-=0.15; d=c.toDataURL("image/jpeg",q); } res(d); }; im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("img")); }; im.src=url; }); }
+/* ---------- one file with everyone's health certificates ----------
+   each page is matched to its employee by ID/Iqama number, then certificate number, then name;
+   nothing is saved until the admin reviews every page */
+const digitsOf = t => (normDigits(String(t||"")).match(/\d{6,15}/g)||[]);
+function hcMatch(text){
+  const emps=Object.keys(S.employees).map(k=>Object.assign({id:k},S.employees[k])), ds=new Set(digitsOf(text)), nt=arNorm(text);
+  const byId=emps.filter(e=>e.idno&&ds.has(normDigits(String(e.idno)).replace(/\D/g,"")));
+  if (byId.length===1) return {id:byId[0].id,how:"id"};
+  const byHc=emps.filter(e=>e.hcno&&ds.has(normDigits(String(e.hcno)).replace(/\D/g,"")));
+  if (byHc.length===1) return {id:byHc[0].id,how:"hc"};
+  const sc=emps.map(e=>{ let best=0; [e.name,e.nameEn].filter(Boolean).forEach(nm=>{ const tk=String(nm).split(/\s+/).map(arNorm).filter(t=>t.length>=3); if(tk.length<2) return; const hit=tk.filter(t=>nt.includes(t)).length; if(hit>=2) best=Math.max(best,hit/tk.length); }); return {id:e.id,v:best}; }).sort((a,b)=>b.v-a.v);
+  if (sc[0]&&sc[0].v>=0.75&&(!sc[1]||sc[0].v-sc[1].v>=0.25)) return {id:sc[0].id,how:"name",v:sc[0].v};
+  if (sc[0]&&sc[0].v>=0.5) return {id:"",how:"guess",hint:sc[0].id};
+  return {id:"",how:"none"};
+}
+function hcExpiry(text){ const t=normDigits(String(text||"")), ds=[]; const re=/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})|(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/g; let m;
+  while((m=re.exec(t))){ const y=+(m[1]||m[6]), mo=+(m[2]||m[5]), d=+(m[3]||m[4]); if(y<2000||y>2100||mo<1||mo>12||d<1||d>31) continue; /* Hijri years (14xx) are skipped */ ds.push({k:`${y}-${pad(mo)}-${pad(d)}`,i:m.index}); }
+  if(!ds.length) return ""; const lab=t.search(/انتهاء|تاريخ الانتهاء|expiry|expiration|valid until|صالحة حتى/i);
+  if(lab>=0){ const near=ds.filter(x=>x.i>lab).sort((a,b)=>a.i-b.i)[0]; if(near) return near.k; }
+  return ds.map(x=>x.k).sort().pop(); }
+async function hcBatchRead(files){
+  if(!S.db) return; S.ocrProg=0; ocrStatus(T("جارٍ تجهيز الملف…")); const pages=[];
+  try{
+    for(const f of files){
+      if(/pdf/i.test(f.type)||/\.pdf$/i.test(f.name)){ const lib=await loadPdfJs(), doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise, n=Math.min(doc.numPages,80);
+        for(let i=1;i<=n;i++){ const pg=await doc.getPage(i); let text=""; try{ text=(await pg.getTextContent()).items.map(x=>x.str).join(" "); }catch(e){}
+          const v0=pg.getViewport({scale:1}), vp=pg.getViewport({scale:1700/v0.width}), c=document.createElement("canvas"); c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+          const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height); await pg.render({canvasContext:cx,viewport:vp}).promise;
+          pages.push({c,text,src:f.name+" · "+i}); ocrStatus(T("جارٍ قراءة الصفحات… {a} من {b}",{a:N(i),b:N(n)})); } }
+      else { const im=await new Promise((res,rej)=>{ const u=URL.createObjectURL(f), x=new Image(); x.onload=()=>{ URL.revokeObjectURL(u); res(x); }; x.onerror=rej; x.src=u; });
+        const k=Math.min(1,1700/Math.max(im.width,im.height)), c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height); cx.drawImage(im,0,0,c.width,c.height); pages.push({c,text:"",src:f.name}); } }
+    const need=pages.filter(p=>p.text.replace(/\s/g,"").length<40); S.ocrPages=need.length;
+    if (need.length){ ocrStatus(T("جارٍ قراءة الشهادات بالذكاء… أول مرة تاخذ دقيقة")); const w=await getWorker();
+      for(let i=0;i<need.length;i++){ S.ocrPage=i; ocrStatus(T("جارٍ قراءة الشهادة {a} من {b}",{a:N(i+1),b:N(need.length)})); const r=await w.recognize(need[i].c); need[i].text=(r&&r.data&&r.data.text)||""; } }
+    const out=pages.map(p=>{ const m=hcMatch(p.text); let img=p.c.toDataURL("image/jpeg",0.6); if(img.length>600000){ const t=document.createElement("canvas"); t.width=Math.round(p.c.width*0.65); t.height=Math.round(p.c.height*0.65); t.getContext("2d").drawImage(p.c,0,0,t.width,t.height); img=t.toDataURL("image/jpeg",0.55); }
+      return {img,src:p.src,id:m.id,how:m.how,hint:m.hint||"",exp:hcExpiry(p.text),ids:digitsOf(p.text)}; });
+    /* a page with nothing that identifies anyone right after a matched page is usually the back of the same certificate */
+    out.forEach((p,i)=>{ const pv=out[i-1]; if(!p.id&&p.how==="none"&&pv&&pv.id&&pv.how!=="prev"&&pv.how!=="manual"&&!p.ids.length&&!p.exp){ p.id=pv.id; p.how="prev"; } });
+    S.hcBatch={file:files.map(f=>f.name).join("، "),pages:out}; closeModal(); S.empOpen=null; render(true); window.scrollTo(0,0);
+  }catch(err){ closeModal(); toast(T("تعذّر قراءة الملف ({c}).",{c:(err&&err.message)||"error"})); }
+}
+function hcBatchView(){
+  const B=S.hcBatch, emps=Object.keys(S.employees).map(k=>Object.assign({id:k},S.employees[k])).sort((a,b)=>String(a.branch||"").localeCompare(String(b.branch||""))||String(a.name||"").localeCompare(String(b.name||"")));
+  const cnt={}; B.pages.forEach(p=>{ if(p.id) cnt[p.id]=(cnt[p.id]||0)+1; });
+  const HOW={id:["good","مطابقة برقم الهوية"],hc:["good","مطابقة برقم الشهادة"],name:["good","مطابقة بالاسم"],prev:["warn","تكملة الصفحة اللي قبلها"],guess:["bad","غير مؤكد — اختر الموظف"],none:["bad","ما انعرف صاحبها — اختر الموظف"],manual:["good","اختيار يدوي"]};
+  const ok=B.pages.filter(p=>p.id).length, bad=B.pages.length-ok, people=Object.keys(cnt).length, missing=emps.filter(e=>!cnt[e.id]);
+  let h=`<div class="card"><div class="card-h"><h2>${T("مراجعة الشهادات قبل الحفظ")}</h2><span class="note">${esc(B.file)}</span></div>
+    <div class="grid g3">${kpi(T("الصفحات"),N(B.pages.length))}${kpi(T("تم ربطها"),N(ok),T("{n} موظف",{n:N(people)}))}${kpi(T("تحتاج اختيار"),N(bad))}</div>
+    <p class="note" style="margin:10px 0 0">${T("كل صفحة انقرأت وانربطت بصاحبها برقم الهوية أو رقم الشهادة أو الاسم. راجع الأحمر واختر صاحبه، أو اتركه «تجاهل». ما ينحفظ شي إلا لما تضغط حفظ.")}</p>
+    <div class="row" style="margin-top:12px"><button class="btn pri" data-act="hcSave" ${ok?"":"disabled"}>${T("حفظ الشهادات ({n} موظف)",{n:N(people)})}</button><button class="btn" data-act="hcCancel">${T("إلغاء")}</button></div></div>`;
+  h+=B.pages.map((p,i)=>{ const hw=HOW[p.how]||HOW.none, e=p.id&&S.employees[p.id], dup=p.id&&cnt[p.id]>1;
+    return `<div class="card"><div class="row" style="align-items:flex-start;flex-wrap:nowrap;gap:14px"><img alt="" src="${esc(p.img)}" data-hcz="${i}" style="width:120px;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex:none">
+      <div style="flex:1;min-width:0"><div class="note">${T("صفحة {n}",{n:N(i+1)})} · <bdi>${esc(p.src)}</bdi></div>
+      <div class="field" style="margin-top:6px"><label for="hcp-${i}">${T("الموظف")}</label><select id="hcp-${i}" data-hcp="${i}"><option value="">${T("— تجاهل هذه الصفحة —")}</option>${emps.map(x=>`<option value="${esc(x.id)}" ${x.id===p.id?"selected":""}>${esc(x.name||"")}${x.no?" #"+esc(x.no):""} · ${esc(x.branch||"")}${x.id===p.hint&&!p.id?" ← "+T("الأقرب"):""}</option>`).join("")}</select></div>
+      <div class="row" style="margin-top:6px;gap:6px"><span class="pill ${p.id?(p.how==="manual"?"good":hw[0]):"bad"}">${T(p.id?hw[1]:p.how==="guess"?HOW.guess[1]:HOW.none[1])}</span>${dup?`<span class="pill warn">${T("{n} صفحات لنفس الموظف",{n:N(cnt[p.id])})}</span>`:""}</div>
+      <div class="field" style="margin-top:6px;max-width:220px"><label for="hce-${i}">${T("انتهاء الشهادة")}</label><input id="hce-${i}" type="date" data-hce="${i}" value="${esc(p.exp||"")}"></div>
+      ${e&&e.hcexp&&p.exp&&e.hcexp!==p.exp?`<div class="note">${T("المسجل حالياً: {d}",{d:esc(fmtDate(e.hcexp))})}</div>`:""}</div></div></div>`; }).join("");
+  if (missing.length) h+=`<div class="insight">${T("{n} موظف ما لقيت لهم شهادة في الملف: {l}",{n:N(missing.length),l:esc(missing.map(x=>x.name).join("، "))})}</div>`;
+  return h;
+}
+document.addEventListener("change",e=>{ const t=e.target; if(!S.hcBatch||!t.dataset) return;
+  if (t.dataset.hcp!=null){ const p=S.hcBatch.pages[+t.dataset.hcp]; p.id=t.value; p.how=t.value?"manual":"none"; render(true); }
+  if (t.dataset.hce!=null){ S.hcBatch.pages[+t.dataset.hce].exp=t.value; } });
+document.addEventListener("click",e=>{ const z=e.target.closest("[data-hcz]"); if(!z||!S.hcBatch) return; const p=S.hcBatch.pages[+z.dataset.hcz]; $("sheet").innerHTML=`<img alt="" style="width:100%;border-radius:10px" src="${esc(p.img)}"><div class="row" style="margin-top:10px"><button class="btn" id="zClose">${T("إغلاق")}</button></div>`; $("modal").classList.add("on"); $("zClose").onclick=closeModal; });
+async function hcBatchSave(){
+  const B=S.hcBatch; if(!B||!S.db) return; const by={}; B.pages.forEach(p=>{ if(p.id) (by[p.id]=by[p.id]||[]).push(p); });
+  let n=0, fail=0; ocrStatus(T("جارٍ حفظ الشهادات…"));
+  for(const id of Object.keys(by)){ const e=S.employees[id]; if(!e) continue;
+    try{ const sn=await S.db.collection("empdocs").where("emp","==",id).get(); for(const x of sn.docs) if(x.data().kind==="hc") await x.ref.delete();
+      const base=id+"_hc_"+Date.now().toString(36); const ps=by[id].slice(0,4);
+      for(let i=0;i<ps.length;i++) await S.db.doc("empdocs/"+base+"_"+(i+1)).set({emp:id,email:String(e.email||"").toLowerCase(),kind:"hc",file:T("الشهادة الصحية"),page:i+1,img:ps[i].img,at:todayKey});
+      const ex=ps.map(p=>p.exp).filter(Boolean).sort().pop(); if(ex&&ex!==e.hcexp) await save("employees",id,Object.assign({},e,{hcexp:ex,updatedAt:todayKey}));
+      n++; }catch(err){ fail++; } }
+  closeModal(); S.hcBatch=null; S.docsFor=null; render(true);
+  toast(T("تم حفظ الشهادات الصحية لـ {n} موظف.",{n:N(n)})+(fail?" "+T("تعذّر حفظ {n}.",{n:N(fail)}):""));
+}
 async function uploadHc(file){
   const id=S.empOpen, e=S.employees[id]; if(!e||!S.db) return; toast(T("جارٍ تجهيز الملف…"));
   try{ const pages=/pdf/i.test(file.type)||/\.pdf$/i.test(file.name) ? (await pdfToImages(file)).pages.slice(0,3) : [await imageToJpeg(file)];
@@ -2600,6 +2706,7 @@ $("fileOrder").addEventListener("change",e=>onFile("order",e.target));
 $("fileStock").addEventListener("change",e=>onFile("stock",e.target));
 $("filePrice").addEventListener("change",e=>onFile("price",e.target));
 $("fileEmpXls").addEventListener("change",e=>onFile("empxls",e.target));
+$("fileHcAll").addEventListener("change",e=>{ const fs=[...e.target.files]; e.target.value=""; if(fs.length&&isAdmin()) hcBatchRead(fs); });
 $("fileHc").addEventListener("change",e=>{ const f=e.target.files[0]; e.target.value=""; if(f&&isAdmin()) uploadHc(f); });
 $("fileEmpPdfs").addEventListener("change",e=>{ const fs=[...e.target.files]; e.target.value=""; if(fs.length&&isAdmin()) queueOcr(fs,null); });
 $("fileEmpPdf").addEventListener("change",e=>{ const f=e.target.files[0]; e.target.value=""; if(f&&isAdmin()) queueOcr([f],S.empOpen); });
@@ -2705,6 +2812,9 @@ document.addEventListener("click",async e=>{
   else if (["addWk","saveWk","addCt","delCt","saveInvItems"].includes(act)) taskAdminAction(act,b);
   else if (act==="delInv"){ if(b.dataset.c){ const tb2=selBranch(); if(tb2){ dropDraft(invDraftKey(tb2,S.teamDate,S.teamShift)); S.taskOpen=null; S.invDraft=null; removeDoc("invent",invId(S.teamDate,tb2)); } } else { b.dataset.c="1"; b.textContent=T("تأكيد الحذف"); } }
   else if (act==="upEmpXls") $("fileEmpXls").click();
+  else if (act==="upHcAll") $("fileHcAll").click();
+  else if (act==="hcCancel"){ S.hcBatch=null; render(true); }
+  else if (act==="hcSave") return hcBatchSave();
   else if (act==="upEmpPdf") $("fileEmpPdf").click();
   else if (act==="upEmpPdfs") $("fileEmpPdfs").click();
   else if (act==="upHc") $("fileHc").click();
