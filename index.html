@@ -701,6 +701,7 @@ const EN = {
 "جارٍ حفظ الشهادات في ملفات الموظفين…":"Saving certificates into staff files…",
 "انحفظت شهادات {n} موظف تلقائياً في ملفاتهم (مطابقة برقم الهوية أو رقم الشهادة أو الاسم كامل). هذي الصفحات الباقية ما تأكد التطبيق من صاحبها.":"Certificates for {n} staff were saved automatically (matched by ID, certificate number or full name). The app was not sure who these remaining pages belong to.",
 "اختر صاحب كل صفحة، أو اتركها «تجاهل». ما ينحفظ شي من هذي الصفحات إلا لما تضغط حفظ.":"Pick the owner of each page, or leave it on “ignore”. Nothing from these pages is saved until you press save.",
+"لقيت {n} شهادات في صفحة واحدة وقصيتها.":"Found {n} certificates on one page and cut them apart.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -2019,6 +2020,28 @@ function hcMatch(text){
   if (sc[0]&&sc[0].v>=0.5) return {id:"",how:"guess",hint:sc[0].id};
   return {id:"",how:"none"};
 }
+/* a page that holds several certificates is cut into one image per certificate.
+   anchors = ID / Iqama / certificate numbers found on the page (their position comes from the PDF text or the OCR word boxes) */
+function hcSplit(p){
+  const toks=(p.toks||[]).filter(t=>t&&t.t), W=p.c.width, H=p.c.height; if(toks.length<6) return [p];
+  const known=new Set(); Object.values(S.employees).forEach(e=>{ [e.idno,e.hcno].forEach(v=>{ const d=normDigits(String(v||"")).replace(/\D/g,""); if(d.length>=8) known.add(d); }); });
+  const anc=[]; toks.forEach(t=>{ (normDigits(t.t).match(/\d{8,15}/g)||[]).forEach(d=>{ if(known.has(d)||/^[12]\d{9}$/.test(d)) anc.push({d,x:t.x+t.w/2,y:t.y+t.h/2}); }); });
+  /* one anchor per certificate: keep the first occurrence of each number, and only ID-like numbers when both kinds exist */
+  const seen=new Set(); let A=anc.filter(a=>{ if(seen.has(a.d)) return false; seen.add(a.d); return true; });
+  const idLike=A.filter(a=>/^[12]\d{9}$/.test(a.d)); if(idLike.length>=2) A=idLike;
+  if (A.length<2) return [p];
+  /* columns: two anchors side by side on the same height */
+  const rowTol=H*0.06, twoCol=A.some(a=>A.some(b=>b!==a&&Math.abs(a.y-b.y)<rowTol&&Math.abs(a.x-b.x)>W*0.3));
+  const cols=twoCol?[[0,W/2],[W/2,W]]:[[0,W]], parts=[];
+  cols.forEach(([x0,x1])=>{ const As=A.filter(a=>a.x>=x0&&a.x<x1).sort((a,b)=>a.y-b.y); if(!As.length) return;
+    const colToks=toks.filter(t=>t.x+t.w/2>=x0&&t.x+t.w/2<x1), top=Math.max(0,Math.min(...colToks.map(t=>t.y))-12), lead=Math.max(0,As[0].y-top);
+    As.forEach((a,k)=>{ const y0=k===0?0:Math.max(0,a.y-lead-8), y1=k===As.length-1?H:Math.max(y0+40,As[k+1].y-lead-8);
+      const cw=Math.round(x1-x0), ch=Math.round(y1-y0); if(cw<60||ch<60) return; const c=document.createElement("canvas"); c.width=cw; c.height=ch;
+      c.getContext("2d").drawImage(p.c,Math.round(x0),Math.round(y0),cw,ch,0,0,cw,ch);
+      const tt=colToks.filter(t=>{ const cy=t.y+t.h/2; return cy>=y0&&cy<y1; }).map(t=>t.t).join(" ");
+      parts.push({c,text:tt,toks:[],src:p.src+" · "+(parts.length+1)}); }); });
+  return parts.length>=2?parts:[p];
+}
 function hcExpiry(text){ const t=normDigits(String(text||"")), ds=[]; const re=/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})|(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/g; let m;
   while((m=re.exec(t))){ const y=+(m[1]||m[6]), mo=+(m[2]||m[5]), d=+(m[3]||m[4]); if(y<2000||y>2100||mo<1||mo>12||d<1||d>31) continue; /* Hijri years (14xx) are skipped */ ds.push({k:`${y}-${pad(mo)}-${pad(d)}`,i:m.index}); }
   if(!ds.length) return ""; const lab=t.search(/انتهاء|تاريخ الانتهاء|expiry|expiration|valid until|صالحة حتى/i);
@@ -2029,16 +2052,21 @@ async function hcBatchRead(files){
   try{
     for(const f of files){
       if(/pdf/i.test(f.type)||/\.pdf$/i.test(f.name)){ const lib=await loadPdfJs(), doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise, n=Math.min(doc.numPages,80);
-        for(let i=1;i<=n;i++){ const pg=await doc.getPage(i); let text=""; try{ text=(await pg.getTextContent()).items.map(x=>x.str).join(" "); }catch(e){}
+        for(let i=1;i<=n;i++){ const pg=await doc.getPage(i);
           const v0=pg.getViewport({scale:1}), vp=pg.getViewport({scale:1700/v0.width}), c=document.createElement("canvas"); c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+          let text="", toks=[]; try{ const tc=await pg.getTextContent(), k=vp.scale; tc.items.forEach(it=>{ if(!it.str||!it.str.trim()) return; const [x,y]=vp.convertToViewportPoint(it.transform[4],it.transform[5]), hh=(it.height||Math.abs(it.transform[3])||10)*k; toks.push({t:it.str,x,y:y-hh,w:(it.width||0)*k,h:hh}); }); text=toks.map(t=>t.t).join(" "); }catch(e){}
           const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height); await pg.render({canvasContext:cx,viewport:vp}).promise;
-          pages.push({c,text,src:f.name+" · "+i}); ocrStatus(T("جارٍ قراءة الصفحات… {a} من {b}",{a:N(i),b:N(n)})); } }
+          pages.push({c,text,toks,src:f.name+" · "+i}); ocrStatus(T("جارٍ قراءة الصفحات… {a} من {b}",{a:N(i),b:N(n)})); } }
       else { const im=await new Promise((res,rej)=>{ const u=URL.createObjectURL(f), x=new Image(); x.onload=()=>{ URL.revokeObjectURL(u); res(x); }; x.onerror=rej; x.src=u; });
-        const k=Math.min(1,1700/Math.max(im.width,im.height)), c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height); cx.drawImage(im,0,0,c.width,c.height); pages.push({c,text:"",src:f.name}); } }
+        const k=Math.min(1,1700/Math.max(im.width,im.height)), c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height); cx.drawImage(im,0,0,c.width,c.height); pages.push({c,text:"",toks:[],src:f.name}); } }
     const need=pages.filter(p=>p.text.replace(/\s/g,"").length<40); S.ocrPages=need.length;
     if (need.length){ ocrStatus(T("جارٍ قراءة الشهادات بالذكاء… أول مرة تاخذ دقيقة")); const w=await getWorker();
-      for(let i=0;i<need.length;i++){ S.ocrPage=i; ocrStatus(T("جارٍ قراءة الشهادة {a} من {b}",{a:N(i+1),b:N(need.length)})); const r=await w.recognize(need[i].c); need[i].text=(r&&r.data&&r.data.text)||""; } }
-    const out=pages.map(p=>{ const m=hcMatch(p.text); let img=p.c.toDataURL("image/jpeg",0.6); if(img.length>600000){ const t=document.createElement("canvas"); t.width=Math.round(p.c.width*0.65); t.height=Math.round(p.c.height*0.65); t.getContext("2d").drawImage(p.c,0,0,t.width,t.height); img=t.toDataURL("image/jpeg",0.55); }
+      for(let i=0;i<need.length;i++){ S.ocrPage=i; ocrStatus(T("جارٍ قراءة الشهادة {a} من {b}",{a:N(i+1),b:N(need.length)})); let r; try{ r=await w.recognize(need[i].c,{},{text:true,blocks:true}); }catch(x){ r=await w.recognize(need[i].c); }
+        need[i].text=(r&&r.data&&r.data.text)||""; const wd=[]; ((r&&r.data&&r.data.blocks)||[]).forEach(b=>(b.paragraphs||[]).forEach(pp=>(pp.lines||[]).forEach(l=>(l.words||[]).forEach(x=>{ if(x.text&&x.bbox) wd.push({t:x.text,x:x.bbox.x0,y:x.bbox.y0,w:x.bbox.x1-x.bbox.x0,h:x.bbox.y1-x.bbox.y0}); }))));
+        if(!wd.length&&r&&r.data&&r.data.words) r.data.words.forEach(x=>{ if(x.text&&x.bbox) wd.push({t:x.text,x:x.bbox.x0,y:x.bbox.y0,w:x.bbox.x1-x.bbox.x0,h:x.bbox.y1-x.bbox.y0}); });
+        need[i].toks=wd; } }
+    const certs=[]; pages.forEach(p=>{ const parts=hcSplit(p); if(parts.length>1) ocrStatus(T("لقيت {n} شهادات في صفحة واحدة وقصيتها.",{n:N(parts.length)})); parts.forEach(x=>certs.push(x)); });
+    const out=certs.map(p=>{ const m=hcMatch(p.text); let img=p.c.toDataURL("image/jpeg",0.6); if(img.length>600000){ const t=document.createElement("canvas"); t.width=Math.round(p.c.width*0.65); t.height=Math.round(p.c.height*0.65); t.getContext("2d").drawImage(p.c,0,0,t.width,t.height); img=t.toDataURL("image/jpeg",0.55); }
       return {img,src:p.src,id:m.id,how:m.how,v:m.v||0,hint:m.hint||"",exp:hcExpiry(p.text),ids:digitsOf(p.text)}; });
     /* a page with nothing that identifies anyone right after a matched page is usually the back of the same certificate */
     out.forEach((p,i)=>{ const pv=out[i-1]; if(!p.id&&p.how==="none"&&pv&&pv.id&&pv.how!=="prev"&&pv.how!=="manual"&&!p.ids.length&&!p.exp){ p.id=pv.id; p.how="prev"; } });
