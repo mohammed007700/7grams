@@ -633,6 +633,7 @@ const EN = {
 "{n} موظف فرعهم مكتوب بشكل ما يطابق فروع التطبيق.":"{n} employees have a branch name that doesn't match the app's branches.",
 "ربط {n} تلقائياً":"Link {n} automatically",
 "الباقي افتحهم وانقلهم للفرع الصحيح.":"Open the rest and move them to the right branch.",
+"والجداول: {l}.":"Also sheets: {l}.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -1774,6 +1775,9 @@ function empCard(e,edit){
   EG.forEach(([g,gl])=>{ const fs=EF.filter(f=>f.g===g&&e[f.k]); if(!fs.length) return;
     h+=`<div class="tgh" style="margin:10px 0 4px">${esc(L(gl))}</div><div class="tw"><table><tbody>${fs.map(f=>`<tr><td class="note" style="width:40%;white-space:normal">${esc(L(f.l))}</td><td style="white-space:normal;overflow-wrap:anywhere">${f.t==="date"?esc(fmtDate(e[f.k])):f.t==="email"||f.k==="phone"||f.k==="emphone"||/no$/.test(f.k)?`<bdi dir="ltr">${esc(e[f.k])}</bdi>`:esc(e[f.k])}</td></tr>`).join("")}</tbody></table></div>`; });
   if (e.extra&&Object.keys(e.extra).length) h+=`<div class="tgh" style="margin:10px 0 4px">${T("بيانات إضافية من الملف")}</div><div class="tw"><table><tbody>${Object.entries(e.extra).map(([k,v])=>`<tr><td class="note" style="width:40%;white-space:normal">${esc(k)}</td><td style="white-space:normal;overflow-wrap:anywhere"><bdi>${esc(v)}</bdi></td></tr>`).join("")}</tbody></table></div>`;
+  if (e.nameEn&&e.nameEn!==e.name) h+=`<p class="note" style="margin:8px 0 0"><bdi dir="ltr">${esc(e.nameEn)}</bdi></p>`;
+  Object.entries(e.sheets||{}).forEach(([t,rs])=>{ if(!rs||!rs.length) return; const cols=[...new Set(rs.flatMap(r=>Object.keys(r)))];
+    h+=`<div class="tgh" style="margin:14px 0 4px">${esc(t)} <span class="note num">(${N(rs.length)})</span></div><div class="tw"><table><thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rs.map(r=>`<tr>${cols.map(c=>`<td style="white-space:normal"><bdi>${esc(r[c]||"")}</bdi></td>`).join("")}</tr>`).join("")}</tbody></table></div>`; });
   if (edit){ const brs=listBranches(), mv=(e.moves||[]).slice(-3).reverse();
     h+=`<div class="tgh" style="margin:14px 0 6px">${T("نقل الموظف لفرع آخر")}</div><div class="row" style="align-items:flex-end"><div class="field" style="flex:1 1 220px"><label for="mvBr">${T("الفرع الجديد")}</label><select id="mvBr">${brs.map(n=>`<option value="${esc(n)}" ${n===e.branch?"selected":""}>${esc(n)}${n===e.branch?" · "+T("الحالي"):""}</option>`).join("")}</select></div><button class="btn pri" data-act="moveEmp">${T("نقل")}</button></div>${e.branchRaw?`<p class="note" style="margin:6px 0 0">${T("الفرع في الملف: «{b}»",{b:esc(e.branchRaw)})}</p>`:""}${mv.length?`<p class="note" style="margin:6px 0 0">${mv.map(x=>T("نُقل من {a} إلى {b} بتاريخ {d}",{a:esc(x.from||"—"),b:esc(x.to),d:esc(fmtDate(x.date))})).join("<br>")}</p>`:""}`; }
   if (e.notes) h+=`<div class="tgh" style="margin:10px 0 4px">${T("ملاحظات")}</div><p style="margin:0;white-space:pre-wrap">${esc(e.notes)}</p>`;
@@ -1844,23 +1848,43 @@ const EMP_KW=[
  ["phone",["رقم الجوال","الجوال","جوال","الهاتف","رقم الهاتف","موبايل","mobile","phone"]],
  ["email",["البريد الالكتروني","البريد","الايميل","ايميل","email","e-mail","mail"]],
  ["city",["مدينة السكن","المدينة","السكن","city"]],
- ["name",["اسم الموظف","الاسم الكامل","الاسم","الإسم","full name","employee name","name"]]];
+ ["nameEn",["الاسم بالانجليزي","الاسم بالإنجليزي","الاسم انجليزي","english name","name (en)","name en"]],
+ ["notes",["=ملاحظات","=الملاحظات","=notes","=remarks"]],
+ ["name",["الاسم بالعربي","اسم الموظف","الاسم الكامل","=الاسم","الاسم","الإسم","full name","employee name","name"]]];
+const EMP_SKIP=/^(مده الخدمه|تنبيهات|service|alerts)$/;
 function autoMapEmp(headers){
   const H=headers.map(h=>arNorm(h)), used=new Set(), m={};
   EMP_KW.forEach(([k,kws])=>{ const ks=kws.map(w=>w[0]==="="?"="+arNorm(w.slice(1)):arNorm(w)).filter(Boolean); let bi=-1,bl=0;
     H.forEach((h,i)=>{ if(used.has(i)||!h) return; ks.forEach(kw=>{ const ex=kw[0]==="=", w=ex?kw.slice(1):kw; const sc=h===w?1000+w.length:(!ex&&h.includes(w))?w.length:0; if(sc>bl){ bl=sc; bi=i; } }); });
     if(bi>=0){ used.add(bi); m["e_"+k]=bi; } else m["e_"+k]=-1; });
-  m.__extra=headers.map((h,i)=>!used.has(i)&&String(h||"").trim()?[i,String(h).replace(/\s+/g," ").trim().slice(0,60)]:null).filter(Boolean);
+  m.__extra=headers.map((h,i)=>!used.has(i)&&String(h||"").trim()&&!EMP_SKIP.test(String(h).trim().replace(/[ة]/g,"ه").replace(/[إأ]/g,"ا"))?[i,String(h).replace(/\s+/g," ").trim().slice(0,60)]:null).filter(Boolean);
   return m;
 }
-async function importEmployees(m,rows,file){
+/* other sheets of the same workbook (leaves, incidents, career path, training, evaluations...) are kept on each employee's file */
+function empSubSheets(all,mainName){
+  const out=[]; Object.keys(all||{}).forEach(nm=>{ if(nm===mainName) return; const rows=all[nm]||[]; let hi=-1;
+    for(let i=0;i<Math.min(rows.length,8);i++){ const r=(rows[i]||[]).map(x=>arNorm(x==null?"":String(x))); if(r.some(x=>/الرقمالوظيفي|رقمالموظف|employeeno|empno|code/.test(x))||r.some(x=>/^(الاسم|اسمالموظف|name|employeename)$/.test(x))){ hi=i; break; } }
+    if(hi<0) return; const hd=(rows[hi]||[]).map(x=>x==null?"":String(x).replace(/\s+/g," ").trim()), H=hd.map(arNorm);
+    const ci=H.findIndex(x=>/الرقمالوظيفي|رقمالموظف|employeeno|empno|^code$/.test(x)), cn=H.findIndex(x=>/^(الاسم|اسمالموظف|name|employeename)$/.test(x)), cb=H.findIndex(x=>/^(الفرع|branch|الموقع)$/.test(x));
+    const recs=[]; rows.slice(hi+1).forEach(r=>{ if(!r) return; const no=ci>=0&&r[ci]!=null?normDigits(String(r[ci])).trim():"", name=cn>=0&&r[cn]!=null?String(r[cn]).trim():""; if(!no&&!name) return;
+      const o={}; hd.forEach((h,i)=>{ if(!h||i===ci||i===cn||i===cb) return; const v=r[i]; if(v==null||String(v).trim()==="") return; const d=v instanceof Date?parseDate(v):null; o[h.slice(0,50)]=d?`${d.y}-${pad(d.m)}-${pad(d.d)}`:normDigits(String(v)).trim().slice(0,200); });
+      if(Object.keys(o).length) recs.push({no,name:canonKey(name),o}); });
+    if(recs.length) out.push({title:String(nm).slice(0,40),recs}); });
+  return out;
+}
+async function importEmployees(m,rows,file,subs){
   let n=0,up=0; const byNo={}, byEmail={};
   Object.keys(S.employees).forEach(k=>{ const e=S.employees[k]; if(e.no) byNo[canonKey(e.no)]=k; if(e.email) byEmail[String(e.email).toLowerCase()]=k; });
   for(const r of rows){ if(!r) continue; const o={};
     EF.forEach(f=>{ const i=m["e_"+f.k]; if(i==null||i<0) return; let v=r[i]; if(v==null||String(v).trim()==="") return;
       if(f.t==="date"){ const d=parseDate(v); v=d?`${d.y}-${pad(d.m)}-${pad(d.d)}`:String(v).trim(); } else v=normDigits(String(v)).trim().slice(0,120);
       if(f.t==="email") v=v.toLowerCase(); o[f.k]=v; });
+    const tx=(k,mx)=>{ const i=m["e_"+k]; if(i==null||i<0) return ""; const v=r[i]; return v==null?"":normDigits(String(v)).trim().slice(0,mx||120); };
+    const ne=tx("nameEn"); if(ne){ o.nameEn=ne; if(!o.name) o.name=ne; } const nt=tx("notes",1000); if(nt) o.notes=nt;
     if(!o.name||TOTAL_ROW.test(o.name)) continue;
+    if(subs&&subs.length){ const sh={}, keys=[o.no?canonKey(o.no):null,canonKey(o.name),o.nameEn?canonKey(o.nameEn):null].filter(Boolean);
+      subs.forEach(sb=>{ const rs=sb.recs.filter(x=>(x.no&&o.no&&canonKey(x.no)===canonKey(o.no))||(!x.no||!o.no)&&x.name&&keys.includes(x.name)).map(x=>x.o); if(rs.length) sh[sb.title]=rs.slice(0,60); });
+      o.sheets=sh; }
     if(o.branch){ const mb=mapBranch(o.branch); if(mb&&mb!==o.branch){ o.branchRaw=o.branch; o.branch=mb; } }
     if(m.__extra&&m.__extra.length){ const ex={}; m.__extra.slice(0,30).forEach(([i,hd])=>{ const v=r[i]; if(v==null||String(v).trim()==="") return; const dd=v instanceof Date||(typeof v==="number"&&/date|تاريخ/i.test(hd))?parseDate(v):null; ex[hd]=dd?`${dd.y}-${pad(dd.m)}-${pad(dd.d)}`:normDigits(String(v)).trim().slice(0,120); }); if(Object.keys(ex).length) o.extra=ex; }
     const k=(o.no&&byNo[canonKey(o.no)])||(o.email&&byEmail[o.email])||empKey(o), ex=S.employees[k];
@@ -2544,8 +2568,10 @@ async function onFile(kind,input){
     fields:[{key:"date",label:"التاريخ"},{key:"amount",label:"مبلغ المبيعات",req:true},{key:"branch",label:"الفرع"},{key:"orders",label:"عدد الطلبات",rowOpt:"كل صف في الملف طلب واحد"}],
     done:(m,rows)=>importSales(m,rows,f.name)});
   else if (kind==="empxls"){ EF.forEach(x=>{ PAT["e_"+x.k]=x.re; });
-    { const rows=sh.rows, hi=findHeader(rows,EF.map(x=>"e_"+x.k)), hd=(rows[hi]||[]).map(v=>v==null?"":String(v)), am=autoMapEmp(hd);
-      if (am.e_name>=0){ try{ const rs=await importEmployees(am,rows.slice(hi+1),f.name); const got=EF.filter(x=>am["e_"+x.k]>=0).map(x=>L(x.l)); toast(T("تم حفظ {n} موظف ({u} تحديث).",{n:N(rs.n),u:N(rs.up)})+" "+T("تمت قراءة الملف تلقائياً: {c} خانة ({l}).",{c:N(got.length),l:got.join("، ")})); }catch(e){ if(!e||!e.shown) toast(T("حدث خطأ أثناء الاستيراد.")); } return; } }
+    { let best=null; Object.entries(sh.all||{[sh.name]:sh.rows}).forEach(([nm,rows])=>{ const hi=findHeader(rows,EF.map(x=>"e_"+x.k)), hd=(rows[hi]||[]).map(v=>v==null?"":String(v)), am=autoMapEmp(hd);
+        if(am.e_name<0) return; const sc=EF.filter(x=>am["e_"+x.k]>=0).length; if(!best||sc>best.sc) best={nm,rows,hi,am,sc}; });
+      const rows=best?best.rows:sh.rows, hi=best?best.hi:0, am=best?best.am:{e_name:-1};
+      if (am.e_name>=0){ try{ const subs=empSubSheets(sh.all,best.nm); const rs=await importEmployees(am,rows.slice(hi+1),f.name,subs); const got=EF.filter(x=>am["e_"+x.k]>=0).map(x=>L(x.l)); toast(T("تم حفظ {n} موظف ({u} تحديث).",{n:N(rs.n),u:N(rs.up)})+" "+T("تمت قراءة الملف تلقائياً: {c} خانة ({l}).",{c:N(got.length),l:got.join("، ")})+(subs.length?" "+T("والجداول: {l}.",{l:subs.map(x=>x.title).join("، ")}):"")); }catch(e){ if(!e||!e.shown) toast(T("حدث خطأ أثناء الاستيراد.")); } return; } }
     openMapper({title:T("استيراد بيانات الموظفين"),file:f.name,rows:sh.rows,
     fields:EF.map(x=>({key:"e_"+x.k,label:L(x.l),req:!!x.req})),
     done:(m,rows)=>importEmployees(m,rows,f.name)}); }
