@@ -759,6 +759,10 @@ const EN = {
 "الأيام اللي فاتت (تقدر تعدّل)":"Past days (you can edit)",
 "يعبّيه الموظف":"Filled by staff",
 "كل موظف يسجّل دخوله وخروجه يومياً من «بياناتي»، وأنت تشوف الكل وتعدّل.":"Each employee logs time in/out daily from “My data”; you see and edit everyone.",
+"سجّل دخولك وخروجك كل يوم":"Log your time in and out every day",
+"ملفك مو مربوط بإيميلك":"Your file isn't linked to your email",
+"اطلب من المدير يحط إيميلك {e} في ملفك عشان تقدر تسجّل الأوفر تايم.":"Ask your manager to add your email {e} to your file so you can log overtime.",
+"كل موظف يسجّل دخوله وخروجه يومياً من نفس القسم عنده، وأنت تشوف الكل وتعدّل.":"Each employee logs time in/out daily from this same section; you see and edit everyone.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -836,7 +840,7 @@ try { S.taskLocal = JSON.parse(localStorage.getItem("7g-tasks") || "{}") || {}; 
 try { S.empLocal = JSON.parse(localStorage.getItem("7g-emp") || "{}") || {}; } catch(e){ S.empLocal={}; }
 const isAdmin = () => S.admin && !S.preview;
 const staffEntry = () => (S.admin || !S.me) ? null : {b:S.me.branch||"",p:S.me.perms};
-const can = sec => { if (isAdmin()||sec==="profile") return true; const e=staffEntry(); return e&&e.p ? e.p[sec]!==false : (S.settings.perms||{})[sec]!==false; };
+const can = sec => { if (isAdmin()||sec==="profile"||sec==="overtime") return true; const e=staffEntry(); return e&&e.p ? e.p[sec]!==false : (S.settings.perms||{})[sec]!==false; };
 
 /* staff cannot read the all-branches sales document, so each branch gets its own copy */
 async function mirrorSales(mk,d){
@@ -2001,9 +2005,15 @@ function staffOT(e){
     </tbody></table></div><button class="btn" data-act="otSave" style="margin-top:8px">${T("حفظ")}</button></details></div>`;
   return h;
 }
+function vOTTab(){
+  if (isAdmin()) return vOvertime();
+  const e=myEmployee(); let h=`<h1>${T("الأوفر تايم")}</h1><p class="sub">${T("سجّل دخولك وخروجك كل يوم")}</p><div class="stack">`;
+  if (!e) return h+`<div class="card soft empty"><b>${T("ملفك مو مربوط بإيميلك")}</b>${T("اطلب من المدير يحط إيميلك {e} في ملفك عشان تقدر تسجّل الأوفر تايم.",{e:`<bdi dir="ltr">${esc(S.email)}</bdi>`})}</div></div>`;
+  return h+staffOT(e)+"</div>";
+}
 function vOvertime(){
   const P=otP(), list=Object.keys(S.employees).map(k=>Object.assign({id:k},S.employees[k])).filter(e=>!/استقال|انهاء|إنهاء|resign|terminat/i.test(String(e.status||"")));
-  let h=`<h1>${T("الأوفر تايم")}</h1><p class="sub">${T("كل موظف يسجّل دخوله وخروجه يومياً من «بياناتي»، وأنت تشوف الكل وتعدّل.")}</p><div class="stack">${empTabs()}`;
+  let h=`<h1>${T("الأوفر تايم")}</h1><p class="sub">${T("كل موظف يسجّل دخوله وخروجه يومياً من نفس القسم عنده، وأنت تشوف الكل وتعدّل.")}</p><div class="stack">`;
   h+=`<div class="card soft"><div class="row" style="align-items:center;justify-content:space-between"><div class="row" style="gap:6px;align-items:center"><button class="btn sm" data-act="otPrev" aria-label="${T("الفترة السابقة")}">‹</button><b><bdi>${esc(otLabel(P))}</bdi></b><button class="btn sm" data-act="otNext" aria-label="${T("الفترة التالية")}">›</button></div>
     <div class="row" style="gap:6px"><button class="btn pri" data-act="otExport">${T("تحميل ملف الأوفر تايم (كل الموظفين)")}</button><button class="btn" data-act="otImport">${T("رفع ملف أوفر تايم")}</button></div></div>
     <div class="row" style="align-items:flex-end;margin-top:10px"><div class="field" style="max-width:220px"><label for="otStd">${T("ساعات الدوام العادية في اليوم")}</label><input id="otStd" type="number" min="1" max="16" step="0.5" value="${otStd()}"></div><p class="note" style="margin:0 0 10px">${T("الأوفر تايم = ساعات العمل ناقص ساعات الدوام العادية. يوم الإجازة إذا اشتغل فيه كل ساعاته أوفر تايم.")}</p></div></div>`;
@@ -2055,8 +2065,16 @@ function otExport(ids){
     sum.push([e.no||"",e.nameEn||e.name||"",e.branch||"",t.wd,t.off,hDec(t.w),hDec(t.ot)]); tw+=t.w; tot+=t.ot;
     let nm=String(e.no?e.no+" "+(e.nameEn||e.name||""):(e.nameEn||e.name||"Emp")).replace(/[\\\/\?\*\[\]:]/g," ").slice(0,28).trim()||"Emp", k=nm, n=2; while(used.has(k)) k=nm.slice(0,25)+" "+(n++); used.add(k);
     XLSX.utils.book_append_sheet(wb,otSheet(P,e,D),k); });
-  if (ids.length>1){ sum.push([],["","TOTAL","","","",hDec(tw),hDec(tot)]); const ws=XLSX.utils.aoa_to_sheet(sum); ws["!cols"]=[{wch:9},{wch:28},{wch:26},{wch:9},{wch:8},{wch:11},{wch:9}];
-    XLSX.utils.book_append_sheet(wb,ws,"Summary"); wb.SheetNames.unshift(wb.SheetNames.pop()); }
+  /* daily detail: one row per employee per day, and a grid of overtime hours by day */
+  const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], det=[["Emp. ID","Name","Branch","Date","Day","Time In","Time Out","Worked Hrs","OT Hrs","OFF"]], grid=[["Emp. ID","Name","Branch",...otDays(P).map(k=>k.slice(5)),"TOTAL OT"]];
+  ids.forEach(id=>{ const e=S.employees[id]||{}, D=(S.otDraft&&S.otDraft.id===id&&S.otDraft.P===P)?S.otDraft.days:((otDoc(P,id)||{}).days||{}); let t=0; const g=[e.no||"",e.nameEn||e.name||"",e.branch||""];
+    otDays(P).forEach(k=>{ const x=D[k]||{}, c=otCalc(x); det.push([e.no||"",e.nameEn||e.name||"",e.branch||"",k,DN[new Date(k+"T12:00:00").getDay()],x.i||"",x.o||"",c.w!=null?hDec(c.w):"",c.ot!=null?hDec(c.ot):"",x.off?"OFF":""]); g.push(x.off&&c.w==null?"OFF":c.ot!=null?hDec(c.ot):""); t+=c.ot||0; });
+    g.push(hDec(t)); grid.push(g); });
+  const front=[];
+  if (ids.length>1){ sum.push([],["","TOTAL","","","",hDec(tw),hDec(tot)]); const ws=XLSX.utils.aoa_to_sheet(sum); ws["!cols"]=[{wch:9},{wch:28},{wch:26},{wch:9},{wch:8},{wch:11},{wch:9}]; front.push(["Summary",ws]); }
+  { const ws=XLSX.utils.aoa_to_sheet(grid); ws["!cols"]=[{wch:9},{wch:26},{wch:22},...otDays(P).map(()=>({wch:6})),{wch:9}]; front.push(["OT by day",ws]); }
+  { const ws=XLSX.utils.aoa_to_sheet(det); ws["!cols"]=[{wch:9},{wch:26},{wch:22},{wch:11},{wch:5},{wch:8},{wch:8},{wch:10},{wch:8},{wch:5}]; front.push(["Daily detail",ws]); }
+  front.forEach(([n,ws])=>XLSX.utils.book_append_sheet(wb,ws,n)); const nm=front.map(x=>x[0]); wb.SheetNames=nm.concat(wb.SheetNames.filter(x=>!nm.includes(x)));
   const ds=otDays(P); XLSX.writeFile(wb,`overtime_${ds[0]}_to_${ds[ds.length-1]}${ids.length===1?"_"+(S.employees[ids[0]].no||"emp"):""}.xlsx`);
 }
 const xlTime = v => { if(v==null||v==="") return ""; if(typeof v==="number"){ const m=Math.round((v%1)*1440); return pad(Math.floor(m/60)%24)+":"+pad(m%60); } if(v instanceof Date) return pad(v.getHours())+":"+pad(v.getMinutes()); const m=String(v).match(/(\d{1,2}):(\d{2})/); return m?pad(+m[1])+":"+m[2]:""; };
@@ -2078,11 +2096,10 @@ async function otImport(file){
 function vProfile(){
   const a=isAdmin();
   if (!a){ const e=myEmployee();
-    let h=`<h1>${T("بياناتي")}</h1><p class="sub">${T("ملفك الوظيفي كما هو مسجل لدى الإدارة")}</p><div class="stack">`+(e?staffOT(e):"");
+    let h=`<h1>${T("بياناتي")}</h1><p class="sub">${T("ملفك الوظيفي كما هو مسجل لدى الإدارة")}</p><div class="stack">`;
     if (!e) return h+`<div class="card soft empty"><b>${T("لم تُضف بياناتك بعد")}</b>${T("لا يوجد ملف مرتبط بإيميلك: {e}",{e:`<bdi dir="ltr">${esc(S.email)}</bdi>`})}<br>${T("المدير يربط ملفك بإضافة هذا الإيميل في خانة البريد الإلكتروني داخل ملفك.")}</div></div>`;
     return h+empCard(e,false)+"</div>"; }
   if (S.empEdit) return `<h1>${T("ملفات الموظفين")}</h1><div class="stack">${empForm(S.empEdit)}</div>`;
-  if (S.empView==="ot") return vOvertime();
   if (S.hcBatch) return `<h1>${T("الشهادات الصحية")}</h1><div class="stack">${hcBatchView()}</div>`;
   const list=Object.keys(S.employees).map(k=>Object.assign({id:k},S.employees[k]));
   if (S.empOpen){ const e=list.find(x=>x.id===S.empOpen); if(e) return `<h1>${T("ملفات الموظفين")}</h1><div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="backEmp">${T("رجوع للقائمة")}</button></div><div class="stack">${empCard(e,true)}</div>`; S.empOpen=null; }
@@ -2098,7 +2115,7 @@ function vProfile(){
   const docsBad=list.filter(e=>!isOut(e)&&expAlerts(e).some(a=>a.d<=30)).length, leaveN=list.filter(e=>stOf(e)==="leave").length, outN=list.filter(isOut).length;
   const opts=(arr,cur)=>arr.map(([v,l])=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(l)}</option>`).join("");
   const cntBy=k=>{ const c={}; list.forEach(e=>{ const v=String(e[k]||""); if(v) c[v]=(c[v]||0)+1; }); return Object.entries(c).sort((a,b)=>b[1]-a[1]); };
-  let h=`<h1>${T("ملفات الموظفين")}</h1><p class="sub">${T("كل موظف يرى ملفه فقط في خانة «بياناتي»")}</p><div class="stack">${empTabs()}
+  let h=`<h1>${T("ملفات الموظفين")}</h1><p class="sub">${T("كل موظف يرى ملفه فقط في خانة «بياناتي»")}</p><div class="stack">
     <div class="card soft"><div class="row"><button class="btn" data-act="newEmp">${T("إضافة موظف")}</button><button class="btn pri" data-act="upEmpPdfs">${T("رفع ملفات PDF")}</button><button class="btn" data-act="upEmpXls">${T("رفع ملف Excel")}</button><button class="btn" data-act="upHcAll">${T("رفع الشهادات الصحية (ملف واحد للكل)")}</button><span class="note">${T("{n} موظف",{n:N(list.length)})}</span></div>
     <details style="margin-top:8px"><summary class="note" style="cursor:pointer">${T("طريقة الرفع")}</summary><p class="note" style="margin:8px 0 0">${T("ملفات PDF تُقرأ تلقائياً وتتعبأ منها بيانات الموظف (الاسم، الرقم، الجنسية، الهوية، الشهادة الصحية، الجوال، الإيميل، التواريخ...) مع صورته، ثم تراجعها وتحفظ. تقدر تختار عدة ملفات.")}</p>
     <p class="note" style="margin:6px 0 0">${T("ملف Excel يضيف أو يحدّث بيانات عدة موظفين مرة واحدة (حسب الرقم الوظيفي أو الإيميل). ملف PDF يُرفق داخل ملف موظف محدد: افتح الموظف ثم «رفع ملف PDF».")}</p></details></div>`;
@@ -2604,6 +2621,7 @@ const ICON = {
   menu:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   order:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
   tasks:'<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  overtime:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
   profile:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17c.6-1.8 2-2.8 3.5-2.8s2.9 1 3.5 2.8M15 9h4M15 13h4"/>',
   team:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.3c2.1.8 3.5 2.9 3.5 5.7"/>',
   more:'<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
@@ -2611,8 +2629,8 @@ const ICON = {
   users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/>',
   out:'<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>'
 };
-const BOTTOM=["home","tasks","profile","waste"];
-const NAVG=[[null,["home","tasks","profile","waste"]],["العمليات",["sales","menu","order","team","reviews"]],["الإعدادات",["more"]]];
+const BOTTOM=["home","tasks","profile","overtime","waste"];
+const NAVG=[[null,["home","tasks","profile","overtime","waste"]],["العمليات",["sales","menu","order","team","reviews"]],["الإعدادات",["more"]]];
 let DRC={}; try{ DRC=JSON.parse(localStorage.getItem("7g-drc")||"{}")||{}; }catch(e){}
 const tabLabel = k => T(k==="profile"&&isAdmin()?"ملفات الموظفين":k==="more"?"الإعدادات والحساب":k==="team"?"مبيعات الموظفين":(TABS.find(t=>t[0]===k)||["",""])[1]);
 function renderDrawer(){
@@ -2643,7 +2661,7 @@ function navNote(){
   if (seen) return "";
   return `<div class="navnote"><svg viewBox="0 0 24 24" style="width:26px;height:26px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;flex:none"><path d="M4 7h16M4 12h16M4 17h16"/></svg><div><b>${T("انتقلت الأقسام للشريط الجانبي")}</b><span>${T("الرئيسية والمهام والملفات والتوالف تحت. باقي الأقسام من زر ☰ فوق.")}</span></div><button class="btn sm" data-act="navNoteOk">${T("تمام")}</button></div>`;
 }
-const TABS=[["home","الرئيسية"],["tasks","المهام"],["profile","بياناتي"],["sales","المبيعات"],["menu","القائمة"],["order","الطلب"],["team","الموظفين"],["waste","التوالف"],["reviews","التقييمات"],["more","المزيد"]];
+const TABS=[["home","الرئيسية"],["tasks","المهام"],["profile","بياناتي"],["overtime","الأوفر تايم"],["sales","المبيعات"],["menu","القائمة"],["order","الطلب"],["team","الموظفين"],["waste","التوالف"],["reviews","التقييمات"],["more","المزيد"]];
 let dirty=false;
 function render(force){
   const ae=document.activeElement;
@@ -2665,7 +2683,7 @@ function render(force){
   killCharts();
   const inApp=S.auth==="in"; $("role").style.display=inApp?"":"none"; document.querySelector(".month").style.display=inApp?"":"none"; $("nav").style.display=inApp?"":"none";
   if (S.auth!=="in"){ $("tabs").innerHTML=""; $("side").classList.add("none"); $("brBtn").classList.add("none"); $("main").innerHTML=vLogin(); return; }
-  $("main").innerHTML=({home:vHome,tasks:vTasks,profile:vProfile,sales:vSales,menu:vMenu,order:vOrder,team:vTeam,waste:vWaste,reviews:vReviews,more:vMore})[S.tab]();
+  $("main").innerHTML=({home:vHome,tasks:vTasks,profile:vProfile,overtime:vOTTab,sales:vSales,menu:vMenu,order:vOrder,team:vTeam,waste:vWaste,reviews:vReviews,more:vMore})[S.tab]();
   if (S.tab==="home" && can("sales")) { const st=salesStats(S.month,selBranch()); if (st.keys.length) chartCumulative("cHome",st); }
   if (S.tab==="sales") { const st=salesStats(S.month,curSalesBranch()); if (st.keys.length) chartDaily("cDaily",st); }
   if (S.tab==="waste") { const ws=wasteStats(S.month,curWasteBranch()); if (ws) chartWaste("cWaste",ws); }
