@@ -67,7 +67,20 @@ button{cursor:pointer}
 .urow .un{flex:1 1 120px;min-width:0;font-weight:500;overflow-wrap:anywhere}
 .urow select{border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg);max-width:100%}
 #dotBtn{width:40px;padding:0;font-size:20px;line-height:1}
-#dotBtn.none,#undoBtn.none{display:none}
+#dotBtn.none,#undoBtn.none,#bellBtn.none{display:none}
+#bellBtn{position:relative;width:40px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+#bellBtn svg{width:22px;height:22px;fill:none;stroke:#c9504c;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+#bellBtn.ring svg{animation:bellRing 1s ease 2}
+@keyframes bellRing{0%,100%{transform:rotate(0)}20%{transform:rotate(14deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-5deg)}}
+.bell-n{position:absolute;top:-7px;inset-inline-end:-8px;min-width:21px;height:21px;padding:0 5px;border-radius:99px;background:#e0524d;color:#fff;font-size:11.5px;font-weight:700;line-height:1;display:none;align-items:center;justify-content:center;border:2px solid #fff}
+.bell-n.on{display:inline-flex}
+.ntf{display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.ntf-i{display:flex;gap:10px;align-items:flex-start;text-align:start;width:100%;border:0;background:none;padding:11px 8px;border-bottom:1px solid var(--line);border-radius:10px;font:inherit;color:inherit;cursor:pointer}
+.ntf-i.new{background:#fdf1f0}
+.ntf-i .dot{flex:none;width:9px;height:9px;border-radius:50%;margin-top:6px;background:transparent}
+.ntf-i.new .dot{background:#e0524d}
+.ntf-i b{display:block;font-size:14px}
+.ntf-i .note{margin-top:2px}
 #menu{position:fixed;top:0;bottom:0;inset-inline-end:0;z-index:46;background:#fff;width:min(400px,94vw);overflow-y:auto;padding:16px 16px 90px;border-inline-start:1px solid var(--line);transform:translateX(105%);transition:transform .2s;visibility:hidden}
 [dir="rtl"] #menu{transform:translateX(-105%)}
 #menu.open{transform:none;visibility:visible}
@@ -337,6 +350,7 @@ nav.tabs button.on::before{content:"";position:absolute;top:-1px;width:28px;heig
   <button class="lang none" id="brBtn"></button>
   <button class="lang none" id="backBtn" aria-label="Back">→</button>
   <button class="lang none" id="undoBtn"></button>
+  <button class="lang none" id="bellBtn" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.6 2H4.4z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span id="bellN" class="bell-n"></span></button>
   <button class="lang" id="langBtn"></button>
   <button class="lang none" id="dotBtn">⋮</button>
 </div></header>
@@ -594,6 +608,15 @@ const EN = {
 "الإشعارات مرفوضة. فعّلها من إعدادات الجوال لهذا التطبيق.":"Notifications are blocked. Allow them for this app in the phone settings.",
 "تم تفعيل الإشعارات داخل التطبيق. إشعارات الجوال وهو مقفول تشتغل بعد إكمال إعداد Firebase.":"In-app notifications are on. Phone notifications while the app is closed start once Firebase setup is finished.",
 "فعّل الإشعارات":"Turn on notifications",
+"الإشعارات":"Notifications","لا توجد إشعارات بعد.":"No notifications yet.","تحديد الكل كمقروء":"Mark all as read",
+"تذكير: مهام شفت الصباح":"Reminder: morning shift tasks","تذكير: مهام شفت الليل":"Reminder: night shift tasks",
+"حان وقت مهام شفت الصباح وقفل الجرد اليومي.":"Time for the morning shift tasks and the daily inventory.",
+"حان وقت مهام شفت الليل وقفل الجرد اليومي.":"Time for the night shift tasks and the daily inventory.",
+"تم تذكير الموظفين بمهام شفت الصباح":"Staff reminded of morning shift tasks","تم تذكير الموظفين بمهام شفت الليل":"Staff reminded of night shift tasks",
+"أنجزت {p} من المهام":"{p} of the tasks done","المهام مكتملة ✓":"Tasks complete ✓",
+"{d} من {n} فروع مكتملة":"{d} of {n} branches complete","اليوم":"Today","أمس":"Yesterday",
+"تذكير المهام يوصل كل يوم الساعة 6 الصبح و6 المغرب.":"Task reminders arrive every day at 6 AM and 6 PM.",
+"فعّل إشعارات الجوال عشان يوصلك التذكير والتطبيق مقفول.":"Turn on phone notifications to get reminders while the app is closed.",
 "يوصلك تذكير بالمهام الساعة 6 الصبح و6 المغرب.":"Get task reminders at 6 AM and 6 PM.",
 "تفعيل":"Turn on",
 "العمليات":"Operations",
@@ -1822,6 +1845,62 @@ function pushCard(){
   if (!pushOk() || Notification.permission==="granted") return "";
   return `<div class="card soft"><div class="row" style="justify-content:space-between"><div><b>${T("فعّل الإشعارات")}</b><div class="note">${T(isAdmin()?"يوصلك إشعار بكل شي يسويه الموظفين.":"يوصلك تذكير بالمهام الساعة 6 الصبح و6 المغرب.")}</div></div><button class="btn pri" data-act="enablePush">${T("تفعيل")}</button></div></div>`;
 }
+/* ---------- bell: everything that arrives in the app ----------
+   admin: staff actions (notify docs) + a line at each 6:00 / 18:00 reminder with branch progress
+   staff: the 6:00 and 18:00 task reminders, with how much of that shift is done */
+const REM_SLOTS=[[6,"m"],[18,"n"]];
+const ymdOf = t => `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
+function remindSlots(days){ const out=[], n=new Date();
+  for(let d=0; d<(days||3); d++) for(const [h,sh] of REM_SLOTS){ const t=new Date(n.getFullYear(),n.getMonth(),n.getDate()-d,h,0,0); if(t<=n) out.push({at:t.getTime(),sh,date:ymdOf(t)}); }
+  return out.sort((a,b)=>b.at-a.at); }
+const seenKey = () => "7g-bell-seen|"+(S.email||"");
+const bellSeen = () => { try{ return +localStorage.getItem(seenKey())||0; }catch(e){ return 0; } };
+function bellItems(){
+  const items=[];
+  remindSlots(3).forEach(r=>{ const m=r.sh==="m";
+    if (isAdmin()){ const brs=allBranches(); let done=0; brs.forEach(b=>{ const p=taskProgress(b,r.date,r.sh); if(p.t&&p.f>=p.t) done++; });
+      items.push({at:r.at,kind:"rem",sh:r.sh,date:r.date,title:T(m?"تم تذكير الموظفين بمهام شفت الصباح":"تم تذكير الموظفين بمهام شفت الليل"),body:brs.length?T("{d} من {n} فروع مكتملة",{d:done,n:brs.length}):""}); }
+    else { const b=myBranch(); let extra=""; if(b){ const p=taskProgress(b,r.date,r.sh); extra=p.t&&p.f>=p.t?T("المهام مكتملة ✓"):T("أنجزت {p} من المهام",{p:Math.round(p.t?p.f/p.t*100:0)+"%"}); }
+      items.push({at:r.at,kind:"rem",sh:r.sh,date:r.date,title:T(m?"تذكير: مهام شفت الصباح":"تذكير: مهام شفت الليل"),body:T(m?"حان وقت مهام شفت الصباح وقفل الجرد اليومي.":"حان وقت مهام شفت الليل وقفل الجرد اليومي.")+(extra?" · "+extra:"")}); } });
+  if (isAdmin()) (S.notes||[]).forEach(n=>items.push({at:n.at||0,kind:"ev",br:n.branch||"",en:Array.isArray(n.title)?n.title[0]:"",title:L(n.title||["7 GRAMS","7 GRAMS"])+(n.branch?" · "+n.branch:""),body:(n.name||n.email||"")+": "+L(n.body||["",""])}));
+  return items.sort((a,b)=>b.at-a.at).slice(0,150);
+}
+function bellCount(){ const s=bellSeen(); return bellItems().filter(i=>i.at>s).length; }
+function renderBell(){
+  const b=$("bellBtn"); if(!b) return; const on=S.auth==="in"&&S.ready; b.classList.toggle("none",!on); if(!on) return;
+  const n=bellCount(), c=$("bellN"); c.textContent=n>99?"99+":String(n); c.classList.toggle("on",n>0);
+  b.setAttribute("aria-label",T("الإشعارات")+(n?" ("+n+")":""));
+}
+function bellRing(){ const b=$("bellBtn"); if(!b) return; b.classList.remove("ring"); void b.offsetWidth; b.classList.add("ring"); }
+function whenTxt(at){ const d=new Date(at), k=ymdOf(d), y=new Date(); y.setDate(y.getDate()-1); const hm=N(pad(d.getHours())+":"+pad(d.getMinutes()));
+  return (k===todayKey?T("اليوم"):k===ymdOf(y)?T("أمس"):fmtDate(k))+" · "+hm; }
+let BELL=[];
+function openBell(){
+  const seen=bellSeen(); BELL=bellItems();
+  const push=pushOk()&&Notification.permission!=="granted";
+  $("sheet").innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="font-size:18px;margin:0">${T("الإشعارات")}</h2><button class="btn sm" id="bClose">${T("إغلاق")}</button></div>
+    <p class="note" style="margin:6px 0 0">${T("تذكير المهام يوصل كل يوم الساعة 6 الصبح و6 المغرب.")}</p>
+    ${push?`<div class="card soft" style="margin-top:10px"><div class="row" style="justify-content:space-between"><span class="note" style="margin:0">${T("فعّل إشعارات الجوال عشان يوصلك التذكير والتطبيق مقفول.")}</span><button class="btn pri sm" data-act="enablePush">${T("تفعيل")}</button></div></div>`:""}
+    <div class="ntf">${BELL.length?BELL.map((i,x)=>`<button class="ntf-i${i.at>seen?" new":""}" data-ntf="${x}"><span class="dot"></span><span style="min-width:0;flex:1"><b>${esc(i.title)}</b>${i.body?`<div class="note" style="overflow-wrap:anywhere">${esc(i.body)}</div>`:""}<div class="note" style="font-size:11.5px">${whenTxt(i.at)}</div></span></button>`).join(""):`<p class="note">${T("لا توجد إشعارات بعد.")}</p>`}</div>`;
+  $("modal").classList.add("on"); $("bClose").onclick=closeModal;
+  try{ localStorage.setItem(seenKey(),String(Date.now())); }catch(e){} renderBell();
+}
+function openBellItem(i){
+  closeModal(); if(!i) return;
+  if (i.kind==="rem"){ S.tab="tasks"; S.teamDate=i.date; S.teamShift=i.sh; S.taskOpen=null; S.taskReport=false; }
+  else { if(i.br&&allBranches().includes(i.br)) S.branch=i.br; const e=i.en||"";
+    S.tab=/Stock/.test(e)?"order":/Staff sales/.test(e)?"team":/waste/i.test(e)?"waste":/Overtime/.test(e)?"overtime":"tasks";
+    if(S.tab==="tasks"){ S.teamDate=todayKey; } }
+  if (!(S.tab==="home"||can(S.tab))) S.tab="home";
+  render(true); window.scrollTo(0,0);
+}
+$("bellBtn").onclick=openBell;
+document.addEventListener("click",e=>{ const x=e.target.closest("[data-ntf]"); if(!x) return; openBellItem(BELL[+x.dataset.ntf]); });
+/* while the app is open: ring at 6:00 and 18:00 even before the phone push arrives */
+let bellTick=Date.now();
+setInterval(()=>{ const now=Date.now(); if(S.auth==="in"&&S.ready){ const hit=remindSlots(1).find(r=>r.at>bellTick&&r.at<=now);
+    if(hit){ const m=hit.sh==="m"; if(!isAdmin()) showLocal(T(m?"تذكير: مهام شفت الصباح":"تذكير: مهام شفت الليل"),T(m?"حان وقت مهام شفت الصباح وقفل الجرد اليومي.":"حان وقت مهام شفت الليل وقفل الجرد اليومي.")); bellRing(); }
+    renderBell(); } bellTick=now; },30000);
 /* unsaved task drafts: kept on the device until the task is saved */
 let DRAFTS={}; try{ DRAFTS=JSON.parse(localStorage.getItem("7g-drafts")||"{}")||{}; }catch(e){ DRAFTS={}; }
 let draftT=null;
@@ -2780,7 +2859,7 @@ function render(force){
   $("mLabel").textContent=mLabel(S.month);
   const rl=$("role"); rl.textContent=!S.ready?"…":T(S.admin?(S.preview?"معاينة موظف":"المدير"):"موظف"); rl.className="role"+(isAdmin()?"":" emp");
   $("banner").innerHTML = S.auth==="in"&&S.slow ? `<div class="banner">${T("تعذّر الوصول للبيانات حتى الآن. قد تكون المعروضة قديمة.")}</div>` : "";
-  renderSide(); renderMenu(); renderDrawer(); navTrack();
+  renderSide(); renderMenu(); renderDrawer(); navTrack(); renderBell();
   const ub=$("undoBtn"); ub.classList.toggle("none",!UNDO.length); ub.textContent="↶ "+T("تراجع");
   killCharts();
   const inApp=S.auth==="in"; $("role").style.display=inApp?"":"none"; document.querySelector(".month").style.display=inApp?"":"none"; $("nav").style.display=inApp?"":"none";
@@ -3389,8 +3468,9 @@ S.dl={save:async({filename,data})=>{ const blob=data instanceof Blob?data:new Bl
       sub(fs.collection("wastelog").orderBy("date","desc").limit(3000),q=>{ S.wastelog=map(q); render(); });
       ["menu","menub","sales","waste","reviews","wasteb","orders","stock","staff","members"].forEach(c=>sub(fs.collection(c),q=>{ S[c]=map(q); render(); }));
       sub(fs.collection("comments").orderBy("date","desc").limit(300),q=>{ S.comments=map(q); render(); });
-      { const since=Date.now(); try{ sub(fs.collection("notify").where("at",">",since),q=>{ (q.docChanges?q.docChanges():[]).forEach(ch=>{ if(ch.type!=="added") return; const n=ch.doc.data()||{}; if(!(n.at>since)) return;
-          showLocal(L(n.title||["7 GRAMS","7 GRAMS"])+" · "+(n.branch||""),(n.name||"")+": "+L(n.body||["",""])); }); }); }catch(e){} }
+      { const since=Date.now(); try{ sub(fs.collection("notify").orderBy("at","desc").limit(150),q=>{ S.notes=q.docs.map(d=>Object.assign({id:d.id},d.data()));
+          (q.docChanges?q.docChanges():[]).forEach(ch=>{ if(ch.type!=="added") return; const n=ch.doc.data()||{}; if(!(n.at>since)) return;
+          showLocal(L(n.title||["7 GRAMS","7 GRAMS"])+" · "+(n.branch||""),(n.name||"")+": "+L(n.body||["",""])); bellRing(); }); render(); }); }catch(e){} }
       sub(fs.collection("empsales").orderBy("date","desc").limit(1500),q=>{ S.empsales=map(q); render(); });
       let pruned=false;
       sub(fs.collection("tasklog").orderBy("date","desc").limit(2000),q=>{ S.tasklog=map(q); render();

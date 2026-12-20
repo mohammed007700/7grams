@@ -1,11 +1,12 @@
 name: notifications
 # every 5 minutes: send staff actions to the admin's phone
 # 03:00 UTC = 6:00 Riyadh (morning shift reminder), 15:00 UTC = 18:00 Riyadh (night shift reminder)
+# extra runs at :10 and :25 in case GitHub delays or skips one; the script sends each reminder only once a day
 on:
   schedule:
     - cron: "*/5 * * * *"
-    - cron: "0 3 * * *"
-    - cron: "0 15 * * *"
+    - cron: "0,10,25 3 * * *"
+    - cron: "0,10,25 15 * * *"
   workflow_dispatch:
     inputs:
       mode:

@@ -7,8 +7,17 @@ if (!process.env.FIREBASE_SA) { console.log("FIREBASE_SA secret is not set yet; 
 admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SA)) });
 const db = admin.firestore(), fcm = admin.messaging();
 
-const sched = process.env.SCHEDULE || "";
-const mode = sched === "0 3 * * *" ? "remind-m" : sched === "0 15 * * *" ? "remind-n" : (process.env.MODE || "events");
+/* GitHub often starts scheduled runs late, so the reminder is not tied to one exact run:
+   the first run after 6:00 (or 18:00) Riyadh time, up to 3 hours late, sends it once and records it in jobs/remind */
+const riyadh = new Date(Date.now() + 3 * 3600e3);
+const rh = riyadh.getUTCHours(), rday = riyadh.toISOString().slice(0, 10);
+const slot = rh >= 6 && rh < 9 ? "remind-m" : rh >= 18 && rh < 21 ? "remind-n" : "";
+let mode = process.env.MODE || "events";
+if (mode === "events" && slot) {
+  const ref = db.doc("jobs/remind"), key = rday + "_" + slot;
+  const last = ((await ref.get()).data() || {}).last;
+  if (last !== key) { await ref.set({ last: key, at: Date.now() }); mode = slot; }
+}
 const pick = (v, lang) => Array.isArray(v) ? (lang === "en" ? v[0] : v[1]) || v[0] || "" : String(v || "");
 
 const members = {}; (await db.collection("members").get()).docs.forEach(d => { members[d.id] = d.data(); });
@@ -46,7 +55,8 @@ if (mode === "events") {
   const old = await db.collection("notify").where("at", "<", Date.now() - 14 * 864e5).limit(300).get();
   if (!old.empty) { const b = db.batch(); old.docs.forEach(d => b.delete(d.ref)); await b.commit(); }
   console.log("events sent:", evs.length);
-} else {
+}
+if (mode !== "events") {
   const morning = mode === "remind-m";
   const staff = tokens.filter(t => !isAdminEmail(String(t.email || "").toLowerCase()));
   let n = 0;
