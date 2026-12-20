@@ -264,6 +264,17 @@ table.bt tr.tot td:nth-child(2){background:var(--surface)}
 .erow .tt .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .eav{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;border:1px solid var(--line)}
 .eav.ini{display:grid;place-items:center;background:var(--brand-soft,#f6e3e3);color:var(--brand);font-weight:700}
+.wlg{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.wli{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border-radius:10px;padding:6px 6px 6px 12px}
+[dir="rtl"] .wli{padding:6px 12px 6px 6px}
+.wli span{font-size:14px}
+.wli input{width:76px;text-align:center}
+.wlt table{font-size:13px}
+.wlt th,.wlt td{padding:6px 7px;min-width:30px}
+.wlt .st{position:sticky;inset-inline-start:0;background:var(--card,#fff);min-width:170px;white-space:nowrap;z-index:1}
+.wlt td.hv{background:#fbecec;font-weight:600}
+.wlt tr.tot td{background:var(--surface)}
+.wlt th.mute{color:var(--muted);opacity:.6}
 .hamb{border:0;background:none;padding:6px;cursor:pointer;display:flex;color:var(--ink);border-radius:10px}
 .hamb.none{display:none}
 .hamb svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
@@ -763,6 +774,27 @@ const EN = {
 "ملفك مو مربوط بإيميلك":"Your file isn't linked to your email",
 "اطلب من المدير يحط إيميلك {e} في ملفك عشان تقدر تسجّل الأوفر تايم.":"Ask your manager to add your email {e} to your file so you can log overtime.",
 "كل موظف يسجّل دخوله وخروجه يومياً من نفس القسم عنده، وأنت تشوف الكل وتعدّل.":"Each employee logs time in/out daily from this same section; you see and edit everyone.",
+"سجل التالف اليومي":"Daily waste log",
+"تحليل التوالف":"Waste analysis",
+"الموظف يسجّل التالف كل يوم، ويطلع الجدول للشهر كامل":"Staff log waste every day; the table shows the whole month",
+"حسابك مو مربوط بفرع":"Your account isn't linked to a branch",
+"أيام مسجّلة":"Days logged",
+"مجموع التالف":"Total waste",
+"آخر تسجيل":"Last log",
+"تحميل Excel لكل الفروع":"Download Excel for all branches",
+"اختر فرع من القائمة تشوف جدوله وتسجّل له.":"Pick a branch to see its table and log for it.",
+"منتجات السجل":"Log products",
+"منتج في كل سطر. الترتيب هنا هو ترتيب الجدول.":"One product per line. This order is the table order.",
+"آخر حفظ: {n} · {t}":"Last saved: {n} · {t}",
+"محفوظ":"Saved",
+"اكتب كمية التالف لكل منتج اليوم، والفاضي يعني صفر.":"Enter today's waste quantity for each product; blank means zero.",
+"حفظ تالف اليوم":"Save today's waste",
+"المجموع: {n} حبة":"Total: {n} pcs",
+"{d} يوم مسجّل من {t}":"{d} of {t} days logged",
+"تحميل Excel":"Download Excel",
+"الأكثر تالف هذا الشهر":"Most wasted this month",
+"المجموع":"Total",
+"تم حفظ تالف يوم {d}.":"Waste for {d} saved.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -840,7 +872,7 @@ try { S.taskLocal = JSON.parse(localStorage.getItem("7g-tasks") || "{}") || {}; 
 try { S.empLocal = JSON.parse(localStorage.getItem("7g-emp") || "{}") || {}; } catch(e){ S.empLocal={}; }
 const isAdmin = () => S.admin && !S.preview;
 const staffEntry = () => (S.admin || !S.me) ? null : {b:S.me.branch||"",p:S.me.perms};
-const can = sec => { if (isAdmin()||sec==="profile"||sec==="overtime") return true; const e=staffEntry(); return e&&e.p ? e.p[sec]!==false : (S.settings.perms||{})[sec]!==false; };
+const can = sec => { if (isAdmin()||sec==="profile"||sec==="overtime"||sec==="waste") return true; const e=staffEntry(); return e&&e.p ? e.p[sec]!==false : (S.settings.perms||{})[sec]!==false; };
 
 /* staff cannot read the all-branches sales document, so each branch gets its own copy */
 async function mirrorSales(mk,d){
@@ -1175,9 +1207,60 @@ function vSales(){
     h+=`<div class="card"><div class="card-h"><h2>${T("تفصيل الأيام")}</h2></div><div class="tw"><table><thead><tr><th>${T("اليوم")}</th><th class="n">${T("المبيعات")}</th>${st.orders?`<th class="n">${T("عدد الطلبات")}</th><th class="n">${T("متوسط الفاتورة")}</th>`:""}<th class="n">${T("التراكمي")}</th><th class="n">${T("من التارقت")}</th></tr></thead><tbody>${st.keys.map(k=>{run+=+st.days[k]||0;const o=+(st.doc.od||{})[k]||0;return `<tr><td class="num">${esc(S.month)}-${esc(k)}</td><td class="n">${money(st.days[k])}</td>${st.orders?`<td class="n">${o?N(nf0.format(o)):"—"}</td><td class="n">${o?N(nf2.format(st.days[k]/o)):"—"}</td>`:""}<td class="n">${money(run)}</td><td class="n">${st.target?pct(run/st.target):"—"}</td></tr>`}).join("")}</tbody></table></div></div>`; }
   return h+"</div>";
 }
+const canWasteAn = () => { if (isAdmin()) return true; const e=staffEntry(); return e&&e.p ? e.p.waste!==false : (S.settings.perms||{}).waste!==false; };
+/* ---------- daily waste log (staff enter each day; admin sees the month grid) ---------- */
+const DEF_WL=["Classic Cookies","Hyla Cookies","Double Choc Cookies","Carrot Cake","Madrid Cake","Chocolate Cake","Croissant Cheese","Croissant Zatar","Croissant Plain","Croissants Nutella","Slice Marble Cake","Slice Chocolate Cake","Souffle","Brownie Cookies","Chocolate Bar Kinder","Chocolate Bar Pistachio","Chocolate Bar Roche","Brownie Box (2pcs)","Almond Truffle Box (2pcs)"];
+const wlItems = () => Array.isArray(S.settings.wasteItems)&&S.settings.wasteItems.length ? S.settings.wasteItems : DEF_WL;
+const wlId = (date,b) => date+"_"+bid(b);
+function wlMonth(mk,b){ const days={}, names=new Set(wlItems()); Object.values(S.wastelog||{}).forEach(d=>{ if(!d||d.branch!==b||String(d.date).slice(0,7)!==mk) return; const dd=+d.date.slice(8); days[dd]=d.items||{}; Object.keys(d.items||{}).forEach(n=>names.add(n)); }); return {days,names:[...names]}; }
+function wlForm(b){
+  const date=S.wlDate||(S.wlDate=todayKey), id=wlId(date,b), doc=(S.wastelog||{})[id];
+  if (!S.wlDraft||S.wlDraft.id!==id) S.wlDraft={id,items:clone((doc&&doc.items)||{}),dirty:false};
+  const D=S.wlDraft, tot=Object.values(D.items).reduce((a,v)=>a+(+v||0),0);
+  return `<div class="card"><div class="card-h"><div><h2>${T("سجل التالف اليومي")}</h2><div class="note">${esc(brLabel(b))}${doc?" · "+T("آخر حفظ: {n} · {t}",{n:esc(doc.by||""),t:N(esc(doc.time||""))}):""}</div></div>${D.dirty?`<span class="pill warn">${T("غير محفوظ")}</span>`:doc?`<span class="pill good">${T("محفوظ")}</span>`:""}</div>
+    <div class="row" style="align-items:flex-end"><div class="field" style="max-width:180px"><label for="wlDate">${T("التاريخ")}</label><input id="wlDate" type="date" value="${esc(date)}" max="${todayKey}"></div><p class="note" style="margin:0 0 12px">${T("اكتب كمية التالف لكل منتج اليوم، والفاضي يعني صفر.")}</p></div>
+    <div class="wlg">${wlItems().map(n=>`<label class="wli"><span>${esc(n)}</span><input type="number" inputmode="numeric" min="0" step="1" data-wl="${esc(n)}" value="${esc(D.items[n]??"")}" placeholder="0"></label>`).join("")}</div>
+    <div class="row" style="margin-top:12px;align-items:center"><button class="btn pri" data-act="wlSave">${T("حفظ تالف اليوم")}</button><span class="note">${T("المجموع: {n} حبة",{n:N(nf2.format(tot))})}</span></div></div>`;
+}
+function wlGrid(b){
+  const mk=S.month, y=+mk.slice(0,4), m=+mk.slice(5), Dn=new Date(y,m,0).getDate(), {days,names}=wlMonth(mk,b);
+  const rowT=n=>{ let t=0; for(let d=1;d<=Dn;d++) t+=+((days[d]||{})[n])||0; return t; }, colT=d=>Object.values(days[d]||{}).reduce((a,v)=>a+(+v||0),0);
+  const rows=names.map(n=>({n,t:rowT(n)})), grand=rows.reduce((a,r)=>a+r.t,0), filled=Object.keys(days).length, top=rows.filter(r=>r.t>0).sort((a,b)=>b.t-a.t).slice(0,3);
+  return `<div class="card"><div class="card-h"><div><h2>${T("Waste Daily Log")} · ${esc(brLabel(b))}</h2><div class="note">${ML()} · ${T("{d} يوم مسجّل من {t}",{d:N(filled),t:N(Dn)})} · ${T("المجموع: {n} حبة",{n:N(nf2.format(grand))})}</div></div><button class="btn sm" data-act="wlExport">${T("تحميل Excel")}</button></div>
+    ${top.length?`<p class="note" style="margin:0 0 8px">${T("الأكثر تالف هذا الشهر")}: ${top.map(r=>`<b>${esc(r.n)}</b> (${N(nf2.format(r.t))})`).join(" · ")}</p>`:""}
+    <div class="tw wlt"><table><thead><tr><th class="st">${T("المنتج")}</th>${Array.from({length:Dn},(_,i)=>`<th class="n${days[i+1]?"":" mute"}">${N(i+1)}</th>`).join("")}<th class="n">${T("المجموع")}</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td class="st">${esc(r.n)}</td>${Array.from({length:Dn},(_,i)=>{ const v=+((days[i+1]||{})[r.n])||0; return `<td class="n${v?" hv":""}">${v?N(nf2.format(v)):""}</td>`; }).join("")}<td class="n"><b>${r.t?N(nf2.format(r.t)):"—"}</b></td></tr>`).join("")}
+    <tr class="tot"><td class="st"><b>${T("المجموع")}</b></td>${Array.from({length:Dn},(_,i)=>{ const v=colT(i+1); return `<td class="n">${v?N(nf2.format(v)):""}</td>`; }).join("")}<td class="n"><b>${N(nf2.format(grand))}</b></td></tr></tbody></table></div></div>`;
+}
+function wlExport(brs){
+  if (typeof XLSX==="undefined"){ toast(T("تعذّر تحميل مكتبة Excel. حدّث الصفحة.")); return; }
+  const mk=S.month, y=+mk.slice(0,4), m=+mk.slice(5), Dn=new Date(y,m,0).getDate(), wb=XLSX.utils.book_new(), used=new Set();
+  brs.forEach(b=>{ const {days,names}=wlMonth(mk,b); const A=[["Waste Daily Log · "+b+" · "+mk],["Items",...Array.from({length:Dn},(_,i)=>i+1),"Total"]];
+    names.forEach(n=>{ let t=0; const r=[n]; for(let d=1;d<=Dn;d++){ const v=+((days[d]||{})[n])||0; t+=v; r.push(v||""); } r.push(t); A.push(r); });
+    const tr=["Total"]; let g=0; for(let d=1;d<=Dn;d++){ const v=Object.values(days[d]||{}).reduce((a,x)=>a+(+x||0),0); g+=v; tr.push(v||""); } tr.push(g); A.push(tr);
+    const ws=XLSX.utils.aoa_to_sheet(A); ws["!cols"]=[{wch:26},...Array.from({length:Dn},()=>({wch:4})),{wch:7}]; ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:Dn+1}}];
+    let nm=String(b).replace(/[\\\/\?\*\[\]:]/g," ").slice(0,28), k=nm, i=2; while(used.has(k)) k=nm.slice(0,25)+" "+(i++); used.add(k); XLSX.utils.book_append_sheet(wb,ws,k); });
+  XLSX.writeFile(wb,`waste_daily_${mk}.xlsx`);
+}
+document.addEventListener("input",e=>{ const t=e.target; if(t.dataset&&t.dataset.wl!=null&&S.wlDraft){ const v=t.value.trim(); if(v===""||+v===0) delete S.wlDraft.items[t.dataset.wl]; else S.wlDraft.items[t.dataset.wl]=Math.max(0,+v); S.wlDraft.dirty=true; } });
+document.addEventListener("change",e=>{ const t=e.target; if(t.id==="wlDate"){ if(S.wlDraft&&S.wlDraft.dirty&&!confirm(T("فيه تعديلات ما انحفظت. تطلع بدون حفظ؟"))){ t.value=S.wlDate; return; } S.wlDate=t.value||todayKey; S.wlDraft=null; render(true); }
+  if (t.dataset&&t.dataset.wl!=null) render(true); });
+function wasteTabs(){ const v=(S.wasteView||(isAdmin()?"an":"log"))==="log"||!canWasteAn()?"log":"an"; return `<div class="row" style="gap:6px;margin-bottom:12px"><button class="btn ${v==="log"?"pri":""}" data-act="wasteView" data-v="log">${T("سجل التالف اليومي")}</button>${canWasteAn()?`<button class="btn ${v==="an"?"pri":""}" data-act="wasteView" data-v="an">${T("تحليل التوالف")}</button>`:""}</div>`; }
+function vWasteLog(){
+  const a=isAdmin(), b=selBranch(); let h=wasteTabs()+`<h1>${T("سجل التالف اليومي")}</h1><p class="sub">${T("الموظف يسجّل التالف كل يوم، ويطلع الجدول للشهر كامل")} · ${ML()}</p><div class="stack">`;
+  if (!b){ if(!a) return h+`<div class="card soft empty"><b>${T("حسابك مو مربوط بفرع")}</b></div></div>`;
+    const brs=listBranches().filter(brVisible), mk=S.month;
+    h+=`<div class="card"><div class="card-h"><h2>${T("كل الفروع")}</h2><button class="btn sm" data-act="wlExportAll">${T("تحميل Excel لكل الفروع")}</button></div><div class="tw"><table><thead><tr><th>${T("الفرع")}</th><th class="n">${T("أيام مسجّلة")}</th><th class="n">${T("مجموع التالف")}</th><th>${T("آخر تسجيل")}</th><th></th></tr></thead><tbody>${brs.map(n=>{ const {days}=wlMonth(mk,n), dn=Object.keys(days).length, t=Object.values(days).reduce((s,x)=>s+Object.values(x).reduce((a,v)=>a+(+v||0),0),0), last=Object.values(S.wastelog||{}).filter(d=>d.branch===n).map(d=>d.date).sort().pop();
+      return `<tr><td>${esc(brLabel(n))}</td><td class="n">${N(dn)}</td><td class="n">${dn?N(nf2.format(t)):"—"}</td><td>${last?`<bdi>${esc(fmtDate(last))}</bdi>${last===todayKey?` <span class="pill good">${T("اليوم")}</span>`:""}`:"—"}</td><td class="n"><button class="btn sm" data-br="${esc(n)}">${T("عرض")}</button></td></tr>`; }).join("")}</tbody></table></div><p class="note">${T("اختر فرع من القائمة تشوف جدوله وتسجّل له.")}</p></div>`;
+    if (a) h+=`<div class="card soft"><h2>${T("منتجات السجل")}</h2><p class="note">${T("منتج في كل سطر. الترتيب هنا هو ترتيب الجدول.")}</p><textarea id="wlItems" rows="8" style="width:100%">${esc(wlItems().join("\n"))}</textarea><button class="btn" data-act="wlItemsSave" style="margin-top:8px">${T("حفظ المنتجات")}</button></div>`;
+    return h+"</div>"; }
+  h+=wlForm(b)+wlGrid(b);
+  return h+"</div>";
+}
 function vWaste(){
+  if ((S.wasteView||(isAdmin()?"an":"log"))==="log"||!canWasteAn()) return vWasteLog();
   const bdocs=wasteBranchDocs(S.month).filter(d=>brVisible(d.branch)), names=bdocs.map(d=>d.branch), b=curWasteBranch(), ws=wasteStats(S.month,b), a=isAdmin();
-  let h=`<h1>${T("التوالف")}</h1><p class="sub">${T("تحليل التالف مقابل الاستلام")} · ${ML()}${b?" · "+esc(b):""}${ws&&ws.doc.period?` · ${T("الفترة: {p}",{p:`<span class="num">${esc(ws.doc.period)}</span>`})}`:""}</p><div class="stack">`;
+  let h=wasteTabs()+`<h1>${T("التوالف")}</h1><p class="sub">${T("تحليل التالف مقابل الاستلام")} · ${ML()}${b?" · "+esc(b):""}${ws&&ws.doc.period?` · ${T("الفترة: {p}",{p:`<span class="num">${esc(ws.doc.period)}</span>`})}`:""}</p><div class="stack">`;
   h+=chips(names,b);
   if (a) h+=`<div class="card soft"><div class="row"><button class="btn pri" data-act="upWaste">${T("رفع ملف التوالف")}</button>${ws&&S.dl?`<button class="btn" data-act="dlReport">${T("تنزيل التقرير Excel")}</button>`:""}${ws?`<button class="btn" data-act="delWaste">${T(b?"حذف بيانات الفرع":"حذف بيانات الشهر")}</button>`:""}</div><p class="note" style="margin:10px 0 0">${T("ارفع ملف Waste Insights كما هو، ويتحلل تلقائياً لكل فرع ويُحفظ على الشهر المختار ({m}). الملفات الثانية يفتح لها ربط الأعمدة.",{m:ML()})}</p></div>`;
   if (!ws) { h+=`<div class="card soft empty"><b>${T("لا يوجد ملف توالف لهذا الشهر")}</b>${T(a?"ارفع الملف وسيظهر التحليل هنا.":"بانتظار رفع المدير للملف.")}${latestBtn()}</div>`; return h+"</div>"; }
@@ -3085,6 +3168,13 @@ document.addEventListener("click",async e=>{
   if (act==="dlReport") return downloadReport();
   if (act==="enablePush") return registerPush(false);
   if (act==="months") return openMonths();
+  if (act==="wasteView"){ S.wasteView=b.dataset.v; render(true); return; }
+  if (act==="wlSave"){ const br=selBranch(), D=S.wlDraft; if(!br||!D) return; const d=new Date(), me=S.me||{}, date=S.wlDate||todayKey;
+    const doc={date,mk:date.slice(0,7),branch:br,items:D.items,by:String(me.name||S.email||"").slice(0,60),time:pad(d.getHours())+":"+pad(d.getMinutes())};
+    if (await save("wastelog",wlId(date,br),doc)){ D.dirty=false; render(true); toast(T("تم حفظ تالف يوم {d}.",{d:fmtDate(date)})); const tot=Object.values(D.items).reduce((a,v)=>a+(+v||0),0); notifyAdmin(["Daily waste logged","تسجيل تالف يومي"],[`${date} · ${tot} pcs`,`${date} · ${tot} حبة`],br); } return; }
+  if (act==="wlExport"){ const br=selBranch(); if(br) wlExport([br]); return; }
+  if (act==="wlExportAll"){ wlExport(listBranches().filter(brVisible).filter(n=>Object.keys(wlMonth(S.month,n).days).length)); return; }
+  if (act==="wlItemsSave"){ const v=($("wlItems").value||"").split("\n").map(x=>x.trim()).filter(Boolean); if(!v.length) return; if(await save("settings","main",Object.assign(clone(S.settings),{wasteItems:[...new Set(v)].slice(0,80)}))){ render(true); toast(T("تم حفظ المنتجات.")); } return; }
   if (act==="empView"){ S.empView=b.dataset.v; S.empOpen=null; S.otOpen=null; render(true); window.scrollTo(0,0); return; }
   if (act==="otPrev"||act==="otNext"){ let y=+otP().slice(0,4), m=+otP().slice(5)+(act==="otNext"?1:-1); if(m<1){m=12;y--;} if(m>12){m=1;y++;} S.otP=y+"-"+pad(m); S.otDraft=null; render(true); return; }
   if (act==="otBack"){ if(S.otDraft&&S.otDraft.dirty&&!confirm(T("فيه تعديلات ما انحفظت. تطلع بدون حفظ؟"))) return; S.otOpen=null; S.otDraft=null; render(true); return; }
@@ -3277,6 +3367,7 @@ S.dl={save:async({filename,data})=>{ const blob=data instanceof Blob?data:new Bl
       sub(fs.collection("employees"),q=>{ S.employees=map(q); render(); });
       sub(fs.collection("overtime"),q=>{ S.overtime=map(q); render(); });
       sub(fs.collection("invent").orderBy("date","desc").limit(600),q=>{ S.invent=map(q); render(); });
+      sub(fs.collection("wastelog").orderBy("date","desc").limit(3000),q=>{ S.wastelog=map(q); render(); });
       ["menu","menub","sales","waste","reviews","wasteb","orders","stock","staff","members"].forEach(c=>sub(fs.collection(c),q=>{ S[c]=map(q); render(); }));
       sub(fs.collection("comments").orderBy("date","desc").limit(300),q=>{ S.comments=map(q); render(); });
       { const since=Date.now(); try{ sub(fs.collection("notify").where("at",">",since),q=>{ (q.docChanges?q.docChanges():[]).forEach(ch=>{ if(ch.type!=="added") return; const n=ch.doc.data()||{}; if(!(n.at>since)) return;
@@ -3291,7 +3382,7 @@ S.dl={save:async({filename,data})=>{ const blob=data instanceof Blob?data:new Bl
       sub(fs.collection("employees").where("email","==",email),q=>{ S.employees=map(q); render(); });
       sub(fs.collection("overtime").where("email","==",email),q=>{ S.overtime=map(q); render(); });
       const b=me.branch; if(!b) return;
-      ["invent","menub","reviews","wasteb","comments","orders","stock","staff","empsales","tasklog"].forEach(c=>sub(fs.collection(c).where("branch","==",b),q=>{ S[c]=map(q); render(); }));
+      ["invent","wastelog","menub","reviews","wasteb","comments","orders","stock","staff","empsales","tasklog"].forEach(c=>sub(fs.collection(c).where("branch","==",b),q=>{ S[c]=map(q); render(); }));
       sub(fs.collection("salesb").where("branch","==",b),q=>{ const o={}, rk={}; q.docs.forEach(d=>{ const x=d.data(); o[x.month]={branches:{[b]:x.total||0},bt:{[b]:x.target||0},bd:{[b]:x.days||{}},bo:{[b]:x.orders||0},bod:{[b]:x.od||{}},days:x.days||{},file:x.file||"",updatedAt:x.updatedAt||""}; rk[x.month]={r:x.rk||0,n:x.rn||0}; }); S.sales=o; S.salesRank=rk; render(); });
     }
   });
