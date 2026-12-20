@@ -795,6 +795,9 @@ const EN = {
 "الأكثر تالف هذا الشهر":"Most wasted this month",
 "المجموع":"Total",
 "تم حفظ تالف يوم {d}.":"Waste for {d} saved.",
+"جارٍ الحفظ…":"Saving…",
+"محفوظ تلقائياً {t}":"Auto-saved {t}",
+"ما انحفظ على السيرفر، الأرقام محفوظة في جوالك":"Not saved to the server; the numbers are kept on your phone",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -2608,8 +2611,9 @@ function invStatus(b,date,sh){ const doc=(S.invent||{})[invId(date,b)], x=doc&&d
   return {done:!!x.closed&&filled>=it.length,issues,filled,total:it.length,started:true}; }
 function openInv(b){ const doc=(S.invent||{})[invId(S.teamDate,b)], sh=S.teamShift, rows=clone(((doc&&doc[sh])||{}).rows||{});
   if (!(doc&&doc[sh])){ const pv=prevClose(b,S.teamDate,sh); if(pv) invItems().forEach(x=>{ const c=invCalc(pv.doc,x,null,pv.sh); if(c.e!=null) rows[x.n]=Object.assign({o:String(c.e)},rows[x.n]); }); }
-  const dd=DRAFTS[invDraftKey(b,S.teamDate,sh)];
-  S.taskOpen="inv"; S.invDraft=dd&&dd.inv?clone(dd.inv):rows; S.taskDraft={by:(dd&&dd.by)||((doc&&doc[sh])||{}).by||S.taskBy||"",vals:{},notes:{},photos:{}}; render(true); window.scrollTo(0,0); }
+  const dd=DRAFTS[invDraftKey(b,S.teamDate,sh)], srvAt=((doc&&doc[sh])||{}).draftAt||0;
+  /* the newest copy wins: this phone's unsaved numbers, or what was saved to the server (from any phone) */
+  S.taskOpen="inv"; S.invDraft=dd&&dd.inv&&(dd.at||0)>srvAt?clone(dd.inv):rows; S.taskDraft={by:(dd&&dd.by)||((doc&&doc[sh])||{}).by||S.taskBy||"",vals:{},notes:{},photos:{}}; render(true); window.scrollTo(0,0); }
 function vInv(b){
   const doc=(S.invent||{})[invId(S.teamDate,b)], sh=S.teamShift, dr=S.invDraft||{}, a=isAdmin();
   const cols=[["o","افتتاحي",sh],["r","مستلم",sh],["ti","تحويل وارد +",sh],["tin","إجمالي الوارد",""],["to","تحويل صادر -",sh],["w","تالف",sh],["tout","إجمالي الصادر",""],["e","الجرد النهائي",sh],["cons","الاستهلاك",""],["s","المباع (POS)",sh],["vr","الفرق",""],["sr","ر.س",""]];
@@ -2622,13 +2626,25 @@ function vInv(b){
       return `<tr><td style="white-space:normal;min-width:120px">${esc(it.n)}</td><td class="note">${esc(it.u||"")}</td>${cols.map(([k,t,own])=>{ if(own===sh) return `<td class="n"><input class="sti" style="width:62px" id="iv-${i}-${k}" data-iv="${i}" data-ik="${k}" inputmode="decimal" value="${esc(((dr[it.n]||{})[k])??"")}"></td>`;
         const v=c[k]; const cls=k==="vr"&&v?(v>0?' style="color:var(--bad);font-weight:600"':' style="color:var(--warn);font-weight:600"'):k==="tin"||k==="tout"||k==="cons"?' style="font-weight:600"':"";
         return `<td class="n num" id="iv-${i}-${k}c"${cls}>${v==null?"—":k==="sr"?nf0.format(v):nf2.format(v)}</td>`; }).join("")}</tr>`; }).join("")}</tbody></table></div>
-    <div class="row" style="margin-top:14px"><button class="btn pri" data-act="saveInv">${T(sh==="m"?"قفل جرد الصباح":"قفل جرد الليل")}</button><button class="btn" data-act="copyInv">${T("نسخ النتيجة")}</button>${a&&doc?`<button class="btn" data-act="delInv">${T("حذف")}</button>`:""}</div></div>`;
+    <div class="row" style="margin-top:14px"><span id="invAs" class="note" style="margin-inline-end:8px">${(()=>{ const x=doc&&doc[sh]; if(!x) return ""; if(x.closed) return ""; return x.draftAt?"✓ "+T("محفوظ تلقائياً {t}",{t:(()=>{ const d=new Date(x.draftAt); return pad(d.getHours())+":"+pad(d.getMinutes()); })()}):""; })()}</span><button class="btn pri" data-act="saveInv">${T(sh==="m"?"قفل جرد الصباح":"قفل جرد الليل")}</button><button class="btn" data-act="copyInv">${T("نسخ النتيجة")}</button>${a&&doc?`<button class="btn" data-act="delInv">${T("حذف")}</button>`:""}</div></div>`;
   return h;
 }
 document.addEventListener("input",e=>{ const t=e.target; if(!t.dataset||t.dataset.iv==null||!S.invDraft) return; const b=selBranch(); if(!b) return;
   const it=invItems()[+t.dataset.iv]; if(!it) return; const row=S.invDraft[it.n]||(S.invDraft[it.n]={}); row[t.dataset.ik]=t.value.trim();
   const doc=(S.invent||{})[invId(S.teamDate,b)], c=invCalc(doc,it,S.invDraft,S.teamShift);
-  ["tin","tout","cons","vr","sr"].forEach(k=>{ const el=$("iv-"+t.dataset.iv+"-"+k+"c"); if(el) el.textContent=c[k]==null?"—":k==="sr"?nf0.format(c[k]):nf2.format(c[k]); }); });
+  ["tin","tout","cons","vr","sr"].forEach(k=>{ const el=$("iv-"+t.dataset.iv+"-"+k+"c"); if(el) el.textContent=c[k]==null?"—":k==="sr"?nf0.format(c[k]):nf2.format(c[k]); });
+  invAutoSaveSoon(); });
+/* every number is saved to the server a moment after it is typed, so it stays even if the app is closed,
+   the phone changes, or the count is finished later in the shift. Closing the count is still a separate step. */
+let invAsT=null;
+function invAutoSaveSoon(){ clearTimeout(invAsT); const el=$("invAs"); if(el) el.textContent=T("جارٍ الحفظ…"); invAsT=setTimeout(invAutoSave,1200); }
+async function invAutoSave(){ const b=selBranch(); if(!b||!S.invDraft||S.taskOpen!=="inv"||!S.db) return; const sh=S.teamShift, id=invId(S.teamDate,b), cur=(S.invent||{})[id];
+  const rows={}, keys=["o","r","ti","to","w","e","s"]; invItems().forEach(it=>{ const r=S.invDraft[it.n]||{}, o={}; keys.forEach(k=>{ if(r[k]!=null&&r[k]!=="") o[k]=String(r[k]).slice(0,20); }); if(Object.keys(o).length) rows[it.n]=o; });
+  const prev=(cur&&cur[sh])||{}, by=String((S.taskDraft&&S.taskDraft.by)||prev.by||(S.me&&S.me.name)||S.email||"").slice(0,60);
+  const doc=Object.assign({date:S.teamDate,branch:b},clone(cur||{})); doc.date=S.teamDate; doc.branch=b;
+  doc[sh]=Object.assign({},prev,{rows,by,draftAt:Date.now(),closed:false});
+  try{ await S.db.doc("invent/"+id).set(doc); (S.invent||(S.invent={}))[id]=doc; const el=$("invAs"); if(el){ const d=new Date(); el.textContent="✓ "+T("محفوظ تلقائياً {t}",{t:pad(d.getHours())+":"+pad(d.getMinutes())}); } }
+  catch(e){ const el=$("invAs"); if(el) el.textContent=T("ما انحفظ على السيرفر، الأرقام محفوظة في جوالك"); } }
 async function invAction(act){
   const b=selBranch(); if(!b||!can("tasks")) return; const id=invId(S.teamDate,b), sh=S.teamShift, cur=(S.invent||{})[id];
   if (act==="copyInv"){ const doc=cur, lines=[T("الجرد اليومي")+" - "+b+" - "+S.teamDate]; lines.push(shiftName(sh)); invItems().forEach(it=>{ const c=invCalc(doc,it,S.invDraft,sh); lines.push(it.n+": "+[c.o,c.r,c.ti,c.to,c.w,c.e,c.cons,c.s,c.vr].map(v=>v==null?"-":nf2.format(v)).join(" | ")); });
