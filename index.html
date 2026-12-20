@@ -2152,13 +2152,16 @@ function otExport(ids){
     let nm=String(e.no?e.no+" "+(e.nameEn||e.name||""):(e.nameEn||e.name||"Emp")).replace(/[\\\/\?\*\[\]:]/g," ").slice(0,28).trim()||"Emp", k=nm, n=2; while(used.has(k)) k=nm.slice(0,25)+" "+(n++); used.add(k);
     XLSX.utils.book_append_sheet(wb,otSheet(P,e,D),k); });
   /* daily detail: one row per employee per day, and a grid of overtime hours by day */
-  const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], det=[["Emp. ID","Name","Branch","Date","Day","Time In","Time Out","Worked Hrs","OT Hrs","OFF"]], grid=[["Emp. ID","Name","Branch",...otDays(P).map(k=>k.slice(5)),"TOTAL OT"]];
+  const ds0=otDays(P), DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], det=[["Emp. ID","Name","Branch","Date","Day","Time In","Time Out","Worked Hrs","OT Hrs","OFF"]];
+  const grid=[["Overtime "+ds0[0]+" to "+ds0[ds0.length-1]+" (OT hours per day)"],["Emp. ID","Name","Branch",...ds0.map(k=>k.slice(8)+"/"+k.slice(5,7)),"TOTAL OT","Worked Hrs","Work days","Off days"]];
   ids.forEach(id=>{ const e=S.employees[id]||{}, D=(S.otDraft&&S.otDraft.id===id&&S.otDraft.P===P)?S.otDraft.days:((otDoc(P,id)||{}).days||{}); let t=0; const g=[e.no||"",e.nameEn||e.name||"",e.branch||""];
     otDays(P).forEach(k=>{ const x=D[k]||{}, c=otCalc(x); det.push([e.no||"",e.nameEn||e.name||"",e.branch||"",k,DN[new Date(k+"T12:00:00").getDay()],x.i||"",x.o||"",c.w!=null?hDec(c.w):"",c.ot!=null?hDec(c.ot):"",x.off?"OFF":""]); g.push(x.off&&c.w==null?"OFF":c.ot!=null?hDec(c.ot):""); t+=c.ot||0; });
-    g.push(hDec(t)); grid.push(g); });
+    const tt=otTotals(P,id,D); g.push(hDec(t),hDec(tt.w),tt.wd,tt.off); grid.push(g); });
+  { const tr=["","TOTAL",""]; ds0.forEach((k,i)=>{ let v=0; grid.slice(2).forEach(r=>{ const x=r[3+i]; if(typeof x==="number") v+=x; }); tr.push(v?Math.round(v*100)/100:""); });
+    const sumCol=c=>Math.round(grid.slice(2).reduce((a,r)=>a+(+r[c]||0),0)*100)/100; const n0=3+ds0.length; tr.push(sumCol(n0),sumCol(n0+1),"",""); grid.push(tr); }
   const front=[];
+  { const ws=XLSX.utils.aoa_to_sheet(grid); ws["!cols"]=[{wch:9},{wch:26},{wch:22},...ds0.map(()=>({wch:6})),{wch:9},{wch:10},{wch:9},{wch:8}]; ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:6}}]; ws["!freeze"]={xSplit:3,ySplit:2}; front.push(["Overtime",ws]); }
   if (ids.length>1){ sum.push([],["","TOTAL","","","",hDec(tw),hDec(tot)]); const ws=XLSX.utils.aoa_to_sheet(sum); ws["!cols"]=[{wch:9},{wch:28},{wch:26},{wch:9},{wch:8},{wch:11},{wch:9}]; front.push(["Summary",ws]); }
-  { const ws=XLSX.utils.aoa_to_sheet(grid); ws["!cols"]=[{wch:9},{wch:26},{wch:22},...otDays(P).map(()=>({wch:6})),{wch:9}]; front.push(["OT by day",ws]); }
   { const ws=XLSX.utils.aoa_to_sheet(det); ws["!cols"]=[{wch:9},{wch:26},{wch:22},{wch:11},{wch:5},{wch:8},{wch:8},{wch:10},{wch:8},{wch:5}]; front.push(["Daily detail",ws]); }
   front.forEach(([n,ws])=>XLSX.utils.book_append_sheet(wb,ws,n)); const nm=front.map(x=>x[0]); wb.SheetNames=nm.concat(wb.SheetNames.filter(x=>!nm.includes(x)));
   const ds=otDays(P); XLSX.writeFile(wb,`overtime_${ds[0]}_to_${ds[ds.length-1]}${ids.length===1?"_"+(S.employees[ids[0]].no||"emp"):""}.xlsx`);
