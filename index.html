@@ -702,6 +702,15 @@ const EN = {
 "انحفظت شهادات {n} موظف تلقائياً في ملفاتهم (مطابقة برقم الهوية أو رقم الشهادة أو الاسم كامل). هذي الصفحات الباقية ما تأكد التطبيق من صاحبها.":"Certificates for {n} staff were saved automatically (matched by ID, certificate number or full name). The app was not sure who these remaining pages belong to.",
 "اختر صاحب كل صفحة، أو اتركها «تجاهل». ما ينحفظ شي من هذي الصفحات إلا لما تضغط حفظ.":"Pick the owner of each page, or leave it on “ignore”. Nothing from these pages is saved until you press save.",
 "لقيت {n} شهادات في صفحة واحدة وقصيتها.":"Found {n} certificates on one page and cut them apart.",
+"العملاء":"Customers",
+"متوسط الفاتورة: {v}":"Avg invoice: {v}",
+"نقص عن الأسبوع الماضي ({p})":"down from last week ({p})",
+"هذا الأسبوع مقابل الأسبوع الماضي":"This week vs last week",
+"آخر 7 أيام فيها مبيعات مقارنة بالـ 7 أيام اللي قبلها ({a} – {b}).":"Last 7 days with sales vs the 7 days before ({a} – {b}).",
+"عدد العملاء ومتوسط الفاتورة يحتاجون عمود عدد الطلبات بالتاريخ في ملف المبيعات.":"Customers and average invoice need a dated order-count column in the sales file.",
+"التغير":"Change",
+"المبيعات والعملاء يومياً":"Daily sales and customers",
+"المبيعات (أعمدة) والعملاء (خط). متوسط الفاتورة يطلع لما تضغط على اليوم.":"Sales (bars) and customers (line). Tap a day to see the average invoice.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -945,7 +954,7 @@ function mkChart(id,cfg){
   const r = rtl(), tip = {rtl:r,textDirection:r?"rtl":"ltr"};
   cfg.options = Object.assign({responsive:true,maintainAspectRatio:false,animation:{duration:300},interaction:{mode:"index",intersect:false}}, cfg.options||{});
   cfg.options.plugins = Object.assign({legend:{rtl:r,labels:{boxWidth:12,boxHeight:12,usePointStyle:true}},tooltip:tip}, cfg.options.plugins||{});
-  cfg.options.plugins.tooltip = tip;
+  cfg.options.plugins.tooltip = Object.assign({}, cfg.options.plugins.tooltip||{}, tip);
   charts.push(new Chart(el,cfg));
 }
 const GRID = {color:"#f1ecec"}, NOGRID = {display:false};
@@ -958,11 +967,47 @@ function chartCumulative(id,st){
   if (st.target) ds.push({label:T("مسار التارقت"),data:tgt,borderColor:"#9a8f8f",borderDash:[5,5],pointRadius:0,borderWidth:1.5,fill:false});
   mkChart(id,{type:"line",data:{labels,datasets:ds},options:{scales:{x:{reverse:rtl(),grid:NOGRID,title:{display:true,text:T("يوم الشهر")}},y:{position:yPos(),beginAtZero:true,grid:GRID,ticks:numTick}}}});
 }
+const kTick = v => v>=1000 ? (Math.round(v/100)/10)+(LANG==="ar"?"ك":"k") : nf0.format(v);
 function chartDaily(id,st){
-  const labels=[],data=[]; for(let d=1;d<=st.D;d++){ labels.push(d); data.push(+st.days[pad(d)]||0); }
-  const ds=[{type:"bar",label:T("مبيعات اليوم"),data,backgroundColor:"#a3181d",borderRadius:4,maxBarThickness:22}];
-  if (st.target) ds.push({type:"line",label:T("المعدل اليومي للتارقت"),data:labels.map(()=>st.target/st.D),borderColor:"#9a8f8f",borderDash:[5,5],pointRadius:0,borderWidth:1.5});
-  mkChart(id,{type:"bar",data:{labels,datasets:ds},options:{scales:{x:{reverse:rtl(),grid:NOGRID,title:{display:true,text:T("يوم الشهر")}},y:{position:yPos(),beginAtZero:true,grid:GRID,ticks:numTick}}}});
+  const last=st.keys.length?+st.keys[st.keys.length-1]:st.D, labels=[],data=[],cust=[], od=st.doc.od||{};
+  for(let d=1;d<=last;d++){ labels.push(d+" "+mShort()); data.push(+st.days[pad(d)]||0); cust.push(+od[pad(d)]||null); }
+  const hasC=cust.some(v=>v);
+  const ds=[{type:"bar",label:T("المبيعات"),data,backgroundColor:"#7a5c55",borderRadius:4,maxBarThickness:34,yAxisID:"y",order:2}];
+  if (hasC) ds.push({type:"line",label:T("العملاء"),data:cust,borderColor:"#b8862b",backgroundColor:"#b8862b",pointRadius:4,pointHoverRadius:6,borderWidth:2.5,tension:.35,yAxisID:"y1",order:1});
+  if (st.target) ds.push({type:"line",label:T("المعدل اليومي للتارقت"),data:labels.map(()=>st.target/st.D),borderColor:"#9a8f8f",borderDash:[5,5],pointRadius:0,borderWidth:1.5,yAxisID:"y",order:3});
+  const barLbl={id:"barLbl",afterDatasetsDraw(ch){ const c=ch.ctx, m=ch.getDatasetMeta(0); if(!m||m.hidden) return; c.save(); c.font="600 11px system-ui"; c.textAlign="center"; c.fillStyle="#fff";
+    m.data.forEach((b,i)=>{ const v=data[i]; if(!v||b.height<22) return; c.fillText(kTick(v),b.x,b.base-8); }); c.restore(); }};
+  mkChart(id,{type:"bar",data:{labels,datasets:ds},plugins:[barLbl],options:{interaction:{mode:"index",intersect:false},
+    plugins:{tooltip:{callbacks:{footer:it=>{ const i=it[0].dataIndex, s=data[i], o=cust[i]; return o?T("متوسط الفاتورة: {v}",{v:nf2.format(s/o)}):""; }}}},
+    scales:{x:{reverse:rtl(),grid:NOGRID,ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:9}},y:{position:yPos(),beginAtZero:true,grid:GRID,ticks:{callback:kTick}},
+      y1:{display:hasC,position:rtl()?"left":"right",beginAtZero:true,grid:NOGRID,ticks:{callback:v=>nf0.format(v)}}}}});
+}
+const mShort = () => { const m=+S.month.slice(5); return LANG==="ar"?["","يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"][m]:["","Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m]; };
+/* ---------- this week vs last week (last 7 days with sales vs the 7 days before, across months) ---------- */
+function dayMap(mk,branch){ const f=S.sales[mk]||{}, d=branch?((f.bd||{})[branch]||{}):(f.days||{}), o=branch?((f.bod||{})[branch]||{}):(f.od||{}), m={};
+  Object.keys(d).forEach(k=>{ m[mk+"-"+k]={s:+d[k]||0,o:+o[k]||0}; }); return m; }
+const prevMonth = mk => { let y=+mk.slice(0,4), m=+mk.slice(5)-1; if(!m){ m=12; y--; } return y+"-"+pad(m); };
+function weekCompare(mk,branch){
+  const m=Object.assign({},dayMap(prevMonth(mk),branch),dayMap(mk,branch)), ks=Object.keys(m).filter(k=>k.startsWith(mk)&&m[k].s>0).sort(); if(!ks.length) return null;
+  const end=new Date(ks[ks.length-1]+"T12:00:00"), dk=dt=>dt.getFullYear()+"-"+pad(dt.getMonth()+1)+"-"+pad(dt.getDate());
+  const sum=(from,n)=>{ let s=0,o=0,days=0; for(let i=0;i<n;i++){ const dt=new Date(end); dt.setDate(end.getDate()-from-i); const x=m[dk(dt)]; if(x&&x.s>0){ s+=x.s; o+=x.o; days++; } } return {s,o,days,aov:o?s/o:null}; };
+  const cur=sum(0,7), prv=sum(7,7); const s0=new Date(end); s0.setDate(end.getDate()-6); const p0=new Date(end); p0.setDate(end.getDate()-13); const p1=new Date(end); p1.setDate(end.getDate()-7);
+  return {cur,prv,range:[dk(s0),dk(end)],prange:[dk(p0),dk(p1)]};
+}
+function chg(a,b){ return a!=null&&b ? (a-b)/b : null; }
+function chgPill(v){ if(v==null) return `<span class="pill mute">—</span>`; const up=v>=0; return `<span class="pill ${Math.abs(v)<0.005?"mute":up?"good":"bad"}">${up?"▲":"▼"} ${pct(Math.abs(v),1)}</span>`; }
+function weekCard(st,b){
+  const w=weekCompare(S.month,b); if(!w||!w.prv.days) return "";
+  const hasO=w.cur.o>0&&w.prv.o>0, dc=chg(w.cur.o,w.prv.o), da=chg(w.cur.aov,w.prv.aov), ds=chg(w.cur.s,w.prv.s);
+  const line=(c,p,d)=>T(d==null?"":d>=0?"زاد عن الأسبوع الماضي ({p})":"نقص عن الأسبوع الماضي ({p})",{p:p});
+  let h=`<div class="card"><div class="card-h"><h2>${T("هذا الأسبوع مقابل الأسبوع الماضي")}</h2><span class="note"><bdi>${esc(fmtDate(w.range[0]))}</bdi> – <bdi>${esc(fmtDate(w.range[1]))}</bdi></span></div><div class="grid g3">
+    ${hasO?kpi(T("العملاء"),N(nf0.format(w.cur.o)),chgPill(dc)+" "+line(w.cur.o,N(nf0.format(w.prv.o)),dc)):""}
+    ${hasO?kpi(T("متوسط الفاتورة"),N(nf2.format(w.cur.aov)),chgPill(da)+" "+line(w.cur.aov,N(nf2.format(w.prv.aov)),da)):""}
+    ${kpi(T("المبيعات"),money(w.cur.s),chgPill(ds)+" "+line(w.cur.s,money(w.prv.s),ds))}</div>
+    <p class="note" style="margin:10px 0 0">${T("آخر 7 أيام فيها مبيعات مقارنة بالـ 7 أيام اللي قبلها ({a} – {b}).",{a:esc(fmtDate(w.prange[0])),b:esc(fmtDate(w.prange[1]))})}${hasO?"":" "+T("عدد العملاء ومتوسط الفاتورة يحتاجون عمود عدد الطلبات بالتاريخ في ملف المبيعات.")}</p>`;
+  if (!b && isAdmin()){ const rows=branchNames(st).map(n=>{ const x=weekCompare(S.month,n); return x&&x.prv.days?{n,x}:null; }).filter(Boolean);
+    if (rows.length>1) h+=`<div class="tw" style="margin-top:12px"><table><thead><tr><th>${T("الفرع")}</th><th class="n">${T("العملاء")}</th><th>${T("التغير")}</th><th class="n">${T("متوسط الفاتورة")}</th><th>${T("التغير")}</th></tr></thead><tbody>${rows.map(({n,x})=>`<tr><td>${esc(n)}</td><td class="n">${x.cur.o?N(nf0.format(x.cur.o)):"—"}</td><td>${chgPill(chg(x.cur.o,x.prv.o))}</td><td class="n">${x.cur.aov?N(nf2.format(x.cur.aov)):"—"}</td><td>${chgPill(chg(x.cur.aov,x.prv.aov))}</td></tr>`).join("")}</tbody></table></div>`; }
+  return h+"</div>";
 }
 function chartWaste(id,ws){
   const top=ws.byRate.filter(i=>i.rt!=null).slice(0,10);
@@ -1069,7 +1114,8 @@ function vSales(){
   h+=salesHero(st,b);
   if (!st.has) { h+=`<div class="card soft empty"><b>${T("لا توجد مبيعات لهذا الشهر")}</b>${T(a?"ارفع ملف المبيعات وسيُحسب كل شيء تلقائياً.":"بانتظار رفع المدير لملف المبيعات.")}${latestBtn()}</div>`; const mt=monthsTable(); if(mt) h+=`<div class="card"><div class="card-h"><h2>${T("كل الشهور")}</h2></div>${mt}</div>`; return h+"</div>"; }
   h+=orderKpis(st)+paceKpis(st,false);
-  if (st.keys.length) h+=`<div class="card"><div class="card-h"><h2>${T("المبيعات اليومية")}</h2></div><div class="chart"><canvas id="cDaily"></canvas></div></div>`;
+  h+=weekCard(st,b);
+  if (st.keys.length) h+=`<div class="card"><div class="card-h"><div><h2>${T("المبيعات والعملاء يومياً")}</h2><div class="note">${T("المبيعات (أعمدة) والعملاء (خط). متوسط الفاتورة يطلع لما تضغط على اليوم.")}</div></div></div><div class="chart tall"><canvas id="cDaily"></canvas></div></div>`;
   const br=Object.entries(st.doc.branches||{}).sort((x,y)=>y[1]-x[1]);
   if (br.length>1) { const mx=br[0][1]||1;
     h+=`<div class="card"><div class="card-h"><h2>${T("حسب الفرع")}</h2></div><div class="tw"><table><thead><tr><th>${T("الفرع")}</th><th class="n">${T("المبيعات")}</th><th class="n">${T("الحصة")}</th><th></th></tr></thead><tbody>${br.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="n">${money(v)}</td><td class="n">${pct(st.total?v/st.total:0)}</td><td><div class="bar"><i style="width:${Math.max(v/mx*100,2)}%"></i></div></td></tr>`).join("")}</tbody></table></div></div>`; }
