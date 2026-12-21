@@ -55,6 +55,25 @@ if (mode === "events") {
   const old = await db.collection("notify").where("at", "<", Date.now() - 14 * 864e5).limit(300).get();
   if (!old.empty) { const b = db.batch(); old.docs.forEach(d => b.delete(d.ref)); await b.commit(); }
   console.log("events sent:", evs.length);
+
+  /* nag: every run (about every 5 minutes) remind staff whose shift tasks are not finished yet.
+     morning shift 6:00–17:59, night shift 18:00–02:59 (after midnight it still counts as yesterday's night) */
+  const nag = rh >= 6 && rh < 18 ? { sh: "m", date: rday } : rh >= 18 ? { sh: "n", date: rday } : rh < 3 ? { sh: "n", date: new Date(riyadh.getTime() - 864e5).toISOString().slice(0, 10) } : null;
+  if (nag) {
+    const prog = {}; (await db.collection("progress").where("date", "==", nag.date).get()).docs.forEach(d => { const x = d.data(); if (x.shift === nag.sh) prog[x.branch] = x; });
+    const emps = {}; (await db.collection("employees").get()).docs.forEach(d => { const x = d.data(); if (x.email) emps[String(x.email).toLowerCase()] = x; });
+    const shiftOf = em => { const m = members[em] || {}; if (m.shift === "m" || m.shift === "n") return m.shift; if (m.shift === "b") return ""; const v = String(((emps[em] || {}).extra || {})["الوردية المعتادة"] || "");
+      return /صباح|morning/i.test(v) ? "m" : /مساء|مسائ|ليل|night|evening/i.test(v) ? "n" : ""; };
+    let sentN = 0;
+    for (const t of tokens) { const em = String(t.email || "").toLowerCase(); if (isAdminEmail(em)) continue;
+      const mb = members[em] || {}, br = mb.branch || t.branch; if (!br) continue; const sh = shiftOf(em); if (sh && sh !== nag.sh) continue;
+      const p = prog[br]; if (p && p.complete) continue;
+      const en = t.lang === "en", left = p ? `${p.done}/${p.n}` : "";
+      const title = en ? (nag.sh === "m" ? "Morning tasks not finished" : "Night tasks not finished") : (nag.sh === "m" ? "باقي مهام شفت الصباح" : "باقي مهام شفت الليل");
+      const body = en ? `Finish today's tasks and close the daily count${left ? " (" + left + " done)" : ""}.` : `كمّل مهام اليوم وقفل الجرد${left ? " (خلصت " + left + ")" : ""}.`;
+      if (await send(t, title, body)) sentN++; }
+    console.log("nag reminders sent:", sentN);
+  }
 }
 if (mode !== "events") {
   const morning = mode === "remind-m";

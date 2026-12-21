@@ -825,6 +825,8 @@ const EN = {
 "شفتك":"Your shift",
 "تقدر تسوي مهام شفتك بس.":"You can only do your own shift's tasks.",
 "الشفتين":"Both shifts",
+"باقي مهام شفت الليل":"Night shift tasks not finished",
+"خلصت {a} من {b} مهمة. كمّل المهام وقفل الجرد.":"You finished {a} of {b} tasks. Finish the tasks and close the count.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -1781,6 +1783,14 @@ const TASK_DEFS=[
 function taskProgress(b,date,sh){ const docs=allTasks(), defs=allTaskDefs(sh,date); let f=0,t=0,done=0,iss=0;
   defs.forEach(d=>{ const doc=docs[date+"_"+bid(b)+"_"+sh+"_"+d.id], st=d.type==="inv"?invStatus(b,date,sh):taskStatus(d,doc); t+=1; f+=st.started&&st.total?Math.min(st.filled/st.total,1):0; /* every task weighs the same; a half-filled task counts as half */ if(st.done) done++; iss+=st.issues; });
   return {f,t,done,n:defs.length,iss}; }
+/* the branch's progress per shift is written to "progress" so the reminder job (and the admin) can see who has not finished */
+function saveProgress(b,date,sh){ if(!S.db||!b) return; const p=taskProgress(b,date,sh);
+  S.db.doc("progress/"+date+"_"+bid(b)+"_"+sh).set({date,branch:b,shift:sh,done:p.done,n:p.n,complete:p.n>0&&p.done>=p.n,at:Date.now()}).catch(()=>{}); }
+/* while the app is open: every 5 minutes remind a staff member whose shift tasks are not finished */
+const nowShift = () => { const h=new Date().getHours(); return h>=6&&h<18?{sh:"m",date:todayKey}:h>=18?{sh:"n",date:todayKey}:h<3?{sh:"n",date:(()=>{ const d=new Date(); d.setDate(d.getDate()-1); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); })()}:null; };
+setInterval(()=>{ try{ if(!S.me||isAdmin()) return; const b=myBranch(), cur=nowShift(); if(!b||!cur) return; const ms=myShift(); if(ms&&ms!==cur.sh) return;
+  const p=taskProgress(b,cur.date,cur.sh); if(!p.n||p.done>=p.n) return;
+  showLocal(T(cur.sh==="m"?"باقي مهام شفت الصباح":"باقي مهام شفت الليل"),T("خلصت {a} من {b} مهمة. كمّل المهام وقفل الجرد.",{a:N(p.done),b:N(p.n)})); }catch(e){} }, 5*60*1000);
 function dayProgress(b,date){ const m=taskProgress(b,date,"m"), e=taskProgress(b,date,"n"); return {m,e,f:m.f+e.f,t:m.t+e.t,done:m.done+e.done,n:m.n+e.n,iss:m.iss+e.iss}; }
 const shiftTasks = sh => allTaskDefs(sh,S.teamDate);
 const taskId = (b,def) => S.teamDate+"_"+bid(b)+"_"+S.teamShift+"_"+def.id;
@@ -2060,7 +2070,7 @@ async function taskAction(act){
     const cut=new Date(Date.now()-2*864e5).toISOString().slice(0,10); Object.keys(S.taskLocal).forEach(k=>{ if(S.taskLocal[k].date<cut) delete S.taskLocal[k].photos; });
     try{ localStorage.setItem("7g-tasks",JSON.stringify(S.taskLocal)); }
     catch(e){ Object.keys(S.taskLocal).forEach(k=>{ if(k!==id) delete S.taskLocal[k].photos; }); try{ localStorage.setItem("7g-tasks",JSON.stringify(S.taskLocal)); }catch(e2){ if(S.taskLocal[id]) delete S.taskLocal[id].photos; try{ localStorage.setItem("7g-tasks",JSON.stringify(S.taskLocal)); }catch(e3){} } }
-    dropDraft(id); if (shared) notifyAdmin(["Task saved","تم حفظ مهمة"],[(Array.isArray(def.title)?def.title[0]:def.title)+(st.issues?` · ${st.issues} issue(s)`:" · OK"),(Array.isArray(def.title)?def.title[1]:def.title)+(st.issues?` · ${st.issues} ملاحظة`:" · سليمة")],b);
+    dropDraft(id); saveProgress(b,S.teamDate,S.teamShift); if (shared) notifyAdmin(["Task saved","تم حفظ مهمة"],[(Array.isArray(def.title)?def.title[0]:def.title)+(st.issues?` · ${st.issues} issue(s)`:" · OK"),(Array.isArray(def.title)?def.title[1]:def.title)+(st.issues?` · ${st.issues} ملاحظة`:" · سليمة")],b);
     if (picsFail){ S.taskOpen=null; S.taskDraft=null; render(true); toast(T("تم الحفظ بدون الصور لأن مساحة التخزين امتلأت.")); return; }
     S.taskOpen=null; S.taskDraft=null; render(true);
     toast(T(st.issues?(shared?"تم الحفظ. فيه {n} ملاحظة تحتاج معالجة.":"تم الحفظ على هذا الجهاز فقط، وفيه {n} ملاحظة. انسخ النتيجة وأرسلها للمدير."):(shared?"تم حفظ المهمة.":"تم الحفظ على هذا الجهاز فقط. انسخ النتيجة وأرسلها للمدير."),{n:st.issues})); }
@@ -2748,7 +2758,7 @@ async function invAction(act){
     if (miss){ toast(T("باقي {n} صنف بدون جرد نهائي. عبّه (ولو صفر) عشان تقفل الجرد.",{n:N(miss)})); return; }
     const rows={}, keys=["o","r","ti","to","w","e","s"]; invItems().forEach(it=>{ const r=S.invDraft[it.n]||{}, o={}; keys.forEach(k=>{ if(r[k]!=null&&r[k]!=="") o[k]=String(r[k]).slice(0,20); }); if(Object.keys(o).length) rows[it.n]=o; });
     const d=new Date(), doc=Object.assign({date:S.teamDate,branch:b},clone(cur||{})); doc.date=S.teamDate; doc.branch=b; doc[sh]={by:by.slice(0,60),time:pad(d.getHours())+":"+pad(d.getMinutes()),rows,closed:true};
-    if (await save("invent",id,doc)){ dropDraft(invDraftKey(b,S.teamDate,sh)); S.taskOpen=null; S.invDraft=null; render(true); toast(T(sh==="m"?"تم قفل جرد الصباح.":"تم قفل جرد الليل.")); notifyAdmin(["Inventory closed","قفل الجرد"],[sh==="m"?"Morning shift":"Night shift",sh==="m"?"شفت الصباح":"شفت الليل"],b); } return; }
+    if (await save("invent",id,doc)){ dropDraft(invDraftKey(b,S.teamDate,sh)); setTimeout(()=>saveProgress(b,S.teamDate,sh),300); S.taskOpen=null; S.invDraft=null; render(true); toast(T(sh==="m"?"تم قفل جرد الصباح.":"تم قفل جرد الليل.")); notifyAdmin(["Inventory closed","قفل الجرد"],[sh==="m"?"Morning shift":"Night shift",sh==="m"?"شفت الصباح":"شفت الليل"],b); } return; }
 }
 /* admin: weekly tasks, extra tasks, inventory items */
 function taskAdminCard(){
