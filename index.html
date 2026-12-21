@@ -821,6 +821,10 @@ const EN = {
 "جارٍ الحفظ…":"Saving…",
 "محفوظ تلقائياً {t}":"Auto-saved {t}",
 "ما انحفظ على السيرفر، الأرقام محفوظة في جوالك":"Not saved to the server; the numbers are kept on your phone",
+"تم حفظ شفت الموظف. يقدر يسوي مهام شفته بس.":"Shift saved. They can only do their own shift's tasks.",
+"شفتك":"Your shift",
+"تقدر تسوي مهام شفتك بس.":"You can only do your own shift's tasks.",
+"الشفتين":"Both shifts",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -1974,11 +1978,18 @@ function vTaskReport(b,date){
   h+=`<div class="card"><div class="card-h"><h2>${T("صور اليوم")} (${N(gal.length)})</h2>${loading?`<span class="note">${T("جارٍ التحميل…")}</span>`:""}</div>${gal.length?`<div class="rp-gal">${gal.map((g,i)=>`<figure><img alt="" loading="lazy" src="${esc(g.src)}" data-rzoom="${i}"><figcaption title="${esc(g.cap)}">${esc(g.cap)}</figcaption></figure>`).join("")}</div>`:`<p class="note" style="margin:0">${T(loading?"جارٍ التحميل…":"لا توجد صور.")}</p>`}</div>`;
   return h;
 }
+/* a staff member only does the tasks of their own shift (set per user, or read from "الوردية المعتادة" in their file) */
+function myShift(){
+  if (isAdmin()||!S.me) return null; const m=S.me.shift; if (m==="m"||m==="n") return m; if (m==="b") return null;
+  const e=myEmployee(), v=String((e&&e.extra&&(e.extra["الوردية المعتادة"]||e.extra["الوردية"]||e.extra["Shift"]))||"");
+  if (/صباح|morning|\bam\b/i.test(v)) return "m"; if (/مساء|مسائ|ليل|night|evening|\bpm\b/i.test(v)) return "n"; return null;
+}
 function vTasks(){
+  const ms=myShift(); if (ms&&S.teamShift!==ms){ S.teamShift=ms; S.taskOpen=null; S.taskDraft=null; }
   const a=isAdmin(), b=selBranch(), docs=allTasks();
   let h=`<h1>${T("المهام اليومية")}</h1><p class="sub">${T("مهام كل شفت داخل الفرع، مع تنبيه فوري لأي قراءة غير صحيحة وحلها")}${b?" · "+esc(b):""}</p><div class="stack">`+pushCard();
   h+=`<div class="card"><div class="row" style="align-items:flex-end"><div class="field" style="flex:0 1 250px"><label for="tmDate">${T("التاريخ")}</label>${dateSel("tmDate",S.teamDate,"",now.getFullYear()-2,now.getFullYear()+1)}</div>
-    <div><div class="note" style="margin-bottom:4px">${T("الشفت")}</div><div class="seg">${SHIFTS.map(([k,t])=>`<button data-tshift="${k}" class="${S.teamShift===k?"on":""}">${T(t)}</button>`).join("")}</div></div>${a&&S.dl?`<button class="btn" data-act="dlTasks">${T("تنزيل سجل المهام Excel")}</button>`:""}</div></div>`;
+    <div><div class="note" style="margin-bottom:4px">${T(ms?"شفتك":"الشفت")}</div><div class="seg">${SHIFTS.filter(([k])=>!ms||k===ms).map(([k,t])=>`<button data-tshift="${k}" class="${S.teamShift===k?"on":""}">${T(t)}</button>`).join("")}</div></div>${a&&S.dl?`<button class="btn" data-act="dlTasks">${T("تنزيل سجل المهام Excel")}</button>`:""}</div></div>`;
   const defs=shiftTasks(S.teamShift);
   if (!b) {
     const brs=allBranches(), P=brs.map(n=>({n,m:taskProgress(n,S.teamDate,"m"),e:taskProgress(n,S.teamDate,"n")})).map(x=>Object.assign(x,{d:{f:x.m.f+x.e.f,t:x.m.t+x.e.t,done:x.m.done+x.e.done,n:x.m.n+x.e.n,iss:x.m.iss+x.e.iss}})).sort((x,y)=>(y.d.t?y.d.f/y.d.t:0)-(x.d.t?x.d.f/x.d.t:0));
@@ -2922,7 +2933,7 @@ function renderMenu(){
   if(!show){ closeMenu(); m.innerHTML=""; return; }
   const brs=allBranches(), list=Object.keys(S.members).map(k=>Object.assign({id:k},S.members[k])).sort((a,b)=>String(a.branch||"").localeCompare(String(b.branch||""))||String(a.name||"").localeCompare(String(b.name||"")));
   const brOpts=cur=>`${[...new Set([...brs,cur].filter(x=>x&&x!=="__admin"))].map(n=>`<option value="${esc(n)}" ${cur===n?"selected":""}>${esc(n)}</option>`).join("")}<option value="__admin" ${cur==="__admin"?"selected":""}>${T("مدير (كل الفروع)")}</option>`;
-  const shOpts=cur=>SHIFTS.map(([k,t])=>`<option value="${k}" ${cur===k?"selected":""}>${T(t)}</option>`).join("");
+  const shOpts=cur=>SHIFTS.concat([["b","الشفتين"]]).map(([k,t])=>`<option value="${k}" ${cur===k?"selected":""}>${T(t)}</option>`).join("");
   let h=`<div class="menu-h"><h2>${T("الإعدادات")}</h2><button class="btn sm" data-act="closeMenu">${T("إغلاق")}</button></div>
     <h2>${T("الفروع")} <span class="note num"><bdi dir="ltr">${N(listBranches().filter(n=>!brHidden(n)).length)} / ${N(listBranches().length)}</bdi> ${T("ظاهر")}</span></h2>
     <p class="note" style="margin:4px 0 8px">${T("حدد مدير المنطقة لكل فرع، وأخفِ الفرع اللي ما تبيه يطلع. الفرع المخفي يختفي من القوائم والجداول والإجمالي، وبياناته تبقى محفوظة.")}</p>
@@ -2939,7 +2950,7 @@ function renderMenu(){
     <h2 style="margin-top:22px">${T("الموظفون المضافون")} <span class="note num">${list.length}</span></h2>`;
   h+=list.length?list.map((u,i)=>{ const pp=u.perms||{}, adminRow=u.role==="admin";
     return `<div class="ucard"${adminRow?' style="border-color:var(--bad)"':""}><div class="urow"><span class="un">${esc(u.name||"")} ${adminRow?`<span class="pill bad">${T("مدير: يشوف كل الفروع")}</span>`:u.branch?`<span class="pill good">${T("موظف: يشوف فرعه فقط")}</span>`:`<span class="pill warn">${T("هذا الحساب بدون فرع، فما راح يشوف أي بيانات.")}</span>`}<br><bdi dir="ltr" class="note">${esc(u.email||u.id)}</bdi></span><button class="btn sm" data-act="delMember" data-id="${esc(u.id)}">${T("إزالة")}</button></div>
-      <div class="row" style="align-items:flex-end"><div class="field"><label for="mb-${i}">${T("الفرع")}</label><select id="mb-${i}" data-mb="${esc(u.id)}">${brOpts(adminRow?"__admin":(u.branch||""))}</select></div>${adminRow?"":`<div class="field" style="flex:0 1 120px"><label for="ms-${i}">${T("الشفت")}</label><select id="ms-${i}" data-ms="${esc(u.id)}">${shOpts(u.shift||"m")}</select></div>`}</div>
+      <div class="row" style="align-items:flex-end"><div class="field"><label for="mb-${i}">${T("الفرع")}</label><select id="mb-${i}" data-mb="${esc(u.id)}">${brOpts(adminRow?"__admin":(u.branch||""))}</select></div>${adminRow?"":`<div class="field" style="flex:0 1 120px"><label for="ms-${i}">${T("الشفت")}</label><select id="ms-${i}" data-ms="${esc(u.id)}">${shOpts(u.shift||"b")}</select></div>`}</div>
       ${adminRow?"":`<div class="ucks">${SECS.map(([k,t])=>`<label><input type="checkbox" id="mp-${i}-${k}" data-mp="${esc(u.id)}" data-sec="${k}" ${pp[k]!==false?"checked":""}>${T(t)}</label>`).join("")}</div>`}
       <div class="row" style="margin-top:10px"><a class="btn sm" href="mailto:${encodeURIComponent(u.email||u.id)}?subject=${encodeURIComponent(T("دعوة لتطبيق 7 GRAMS"))}&body=${encodeURIComponent(inviteText(u))}">${T("دعوة بالإيميل")}</a><button class="btn sm" data-act="copyInvite" data-id="${esc(u.id)}">${T("نسخ الدعوة")}</button></div></div>`; }).join(""):`<p class="note">${T("لا يوجد موظفون مضافون بعد.")}</p>`;
   h+=`<div class="field" style="margin-top:18px"><label for="inAppUrl">${T("رابط التطبيق للموظفين")}</label><input id="inAppUrl" dir="ltr" value="${esc(appUrl())}"></div><div class="row" style="margin-top:8px"><button class="btn sm" data-act="saveAppUrl">${T("حفظ الرابط")}</button></div>`;
@@ -3249,7 +3260,8 @@ $("backBtn").onclick=()=>{ if(!NAV.stack.length) return; let ok=false; try{ hist
 document.addEventListener("click",async e=>{
   const lg=e.target.closest("[data-lang]"); if(lg){ setLang(lg.dataset.lang); return; }
   const mb=e.target.closest("[data-menuby]"); if(mb){ S.menuBy=mb.dataset.menuby; render(true); return; }
-  const ts=e.target.closest("[data-tshift]"); if(ts){ S.teamShift=ts.dataset.tshift; S.teamEmp=""; S.taskOpen=null; S.taskDraft=null; render(true); return; }
+  const ts=e.target.closest("[data-tshift]"); if(ts&&S.tab==="tasks"&&myShift()&&ts.dataset.tshift!==myShift()){ toast(T("تقدر تسوي مهام شفتك بس.")); return; }
+  if(ts){ S.teamShift=ts.dataset.tshift; S.teamEmp=""; S.taskOpen=null; S.taskDraft=null; render(true); return; }
   const pz=e.target.closest("[data-pg]"); if(pz){ $("sheet").innerHTML=`<img alt="" style="width:100%;border-radius:10px" src="${esc(pz.src)}"><div class="row" style="margin-top:12px"><button class="btn" id="zmClose">${T("إغلاق")}</button></div>`; $("modal").classList.add("on"); $("zmClose").onclick=closeModal; return; }
   const eo=e.target.closest("[data-emp]"); if(eo){ S.empOpen=eo.dataset.emp; S.docsFor=null; render(true); window.scrollTo(0,0); return; }
   const zm=e.target.closest("[data-zoom]"); if(zm&&S.taskDraft){ const src=(S.taskDraft.photos||{})[zm.dataset.zoom]; if(src){ $("sheet").innerHTML=`<img alt="" style="width:100%;border-radius:10px" src="${esc(src)}"><div class="row" style="margin-top:12px"><button class="btn" id="zmClose">${T("إغلاق")}</button></div>`; $("modal").classList.add("on"); $("zmClose").onclick=closeModal; } return; }
@@ -3430,7 +3442,7 @@ document.addEventListener("change",async e=>{
   const t=e.target;
   if (t.dataset.act==="preview"){ S.preview=t.checked; render(true); return; }
   if (t.dataset.mb && isAdmin()){ const v=t.value; patchMember(t.dataset.mb,m=>{ if(v==="__admin"){ m.role="admin"; m.branch=""; } else { m.role="staff"; m.branch=v; } }); return; }
-  if (t.dataset.ms && isAdmin()){ const v=t.value; patchMember(t.dataset.ms,m=>{ m.shift=v==="n"?"n":"m"; }); return; }
+  if (t.dataset.ms && isAdmin()){ const v=t.value; patchMember(t.dataset.ms,m=>{ m.shift=v==="n"?"n":v==="m"?"m":"b"; }); toast(T("تم حفظ شفت الموظف. يقدر يسوي مهام شفته بس.")); return; }
   if (t.dataset.mp && isAdmin()){ const k=t.dataset.sec, c=t.checked; patchMember(t.dataset.mp,m=>{ m.perms=Object.assign(ALLP(),m.perms,{[k]:c}); }); return; }
   if (t.dataset.perm && isAdmin()){ const s=clone(S.settings); s.perms=Object.assign({sales:true,menu:true,waste:true,reviews:true},s.perms); s.perms[t.dataset.perm]=t.checked; if(!await save("settings","main",s)) render(true); }
 });
