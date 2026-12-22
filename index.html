@@ -873,6 +873,7 @@ const EN = {
 "{n} فرع إضافي":"{n} extra branches",
 "كل الفروع (يشوفها كلها ويتنقل بينها)":"All branches (sees all and switches between them)",
 "رجع لفروعه المحددة.":"Back to their selected branches.",
+"موظف يغطي كل الفروع":"Staff · covers all branches",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -3064,7 +3065,7 @@ function renderMenu(){
   btn.classList.toggle("none",!show); btn.setAttribute("aria-label",T("فتح الإعدادات"));
   if(!show){ closeMenu(); m.innerHTML=""; return; }
   const brs=allBranches(), list=Object.keys(S.members).map(k=>Object.assign({id:k},S.members[k])).sort((a,b)=>String(a.branch||"").localeCompare(String(b.branch||""))||String(a.name||"").localeCompare(String(b.name||"")));
-  const brOpts=cur=>`${[...new Set([...brs,cur].filter(x=>x&&x!=="__admin"))].map(n=>`<option value="${esc(n)}" ${cur===n?"selected":""}>${esc(n)}</option>`).join("")}<option value="__admin" ${cur==="__admin"?"selected":""}>${T("مدير (كل الفروع)")}</option>`;
+  const brOpts=cur=>`${[...new Set([...brs,cur].filter(x=>x&&x!=="__admin"))].map(n=>`<option value="${esc(n)}" ${cur===n?"selected":""}>${esc(n)}</option>`).join("")}<option value="__all" ${cur==="__all"?"selected":""}>${T("موظف يغطي كل الفروع")}</option><option value="__admin" ${cur==="__admin"?"selected":""}>${T("مدير (كل الفروع)")}</option>`;
   const shOpts=cur=>SHIFTS.concat([["b","الشفتين"]]).map(([k,t])=>`<option value="${k}" ${cur===k?"selected":""}>${T(t)}</option>`).join("");
   let h=`<div class="menu-h"><h2>${T("الإعدادات")}</h2><button class="btn sm" data-act="closeMenu">${T("إغلاق")}</button></div>
     <h2>${T("الفروع")} <span class="note num"><bdi dir="ltr">${N(listBranches().filter(n=>!brHidden(n)).length)} / ${N(listBranches().length)}</bdi> ${T("ظاهر")}</span></h2>
@@ -3077,12 +3078,12 @@ function renderMenu(){
     <h2>${T("إضافة موظف")}</h2><p class="note" style="margin:4px 0 10px">${T("كل موظف يدخل بإيميله وكلمة مرور يختارها، ويرى فرعه والأقسام المحددة له فقط.")}</p>
     <div class="field"><label for="mName">${T("الاسم")}</label><input id="mName"></div>
     <div class="field" style="margin-top:8px"><label for="mEmail">${T("الإيميل")}</label><input id="mEmail" type="email" dir="ltr" inputmode="email"></div>
-    <div class="row" style="margin-top:8px;align-items:flex-end"><div class="field"><label for="mBranch">${T("الفرع")}</label><select id="mBranch"><option value="">${T("اختر الفرع")}</option>${brOpts("")}</select></div><div class="field" style="flex:0 1 120px"><label for="mShift">${T("الشفت")}</label><select id="mShift">${shOpts("m")}</select></div></div>
+    <div class="row" style="margin-top:8px;align-items:flex-end"><div class="field"><label for="mBranch">${T("الفرع")}</label><select id="mBranch"><option value="">${T("اختر الفرع")}</option>${brOpts("")}</select></div><div class="field" style="flex:0 1 120px"><label for="mShift">${T("الشفت")}</label><select id="mShift">${shOpts("b")}</select></div></div>
     <div class="row" style="margin-top:10px"><button class="btn pri" data-act="addMember">${T("إضافة")}</button></div>
     <h2 style="margin-top:22px">${T("الموظفون المضافون")} <span class="note num">${list.length}</span></h2>`;
   h+=list.length?list.map((u,i)=>{ const pp=u.perms||{}, adminRow=u.role==="admin";
     return `<div class="ucard"${adminRow?' style="border-color:var(--bad)"':""}><div class="urow"><span class="un">${esc(u.name||"")} ${adminRow?`<span class="pill bad">${T("مدير: يشوف كل الفروع")}</span>`:u.branch?`<span class="pill good">${T("موظف: يشوف فرعه فقط")}</span>`:`<span class="pill warn">${T("هذا الحساب بدون فرع، فما راح يشوف أي بيانات.")}</span>`}<br><bdi dir="ltr" class="note">${esc(u.email||u.id)}</bdi></span><button class="btn sm" data-act="delMember" data-id="${esc(u.id)}">${T("إزالة")}</button></div>
-      <div class="row" style="align-items:flex-end"><div class="field"><label for="mb-${i}">${T("الفرع")}</label><select id="mb-${i}" data-mb="${esc(u.id)}">${brOpts(adminRow?"__admin":(u.branch||""))}</select></div>${adminRow?"":`<div class="field" style="flex:0 1 120px"><label for="ms-${i}">${T("الشفت")}</label><select id="ms-${i}" data-ms="${esc(u.id)}">${shOpts(u.shift||"b")}</select></div>`}</div>
+      <div class="row" style="align-items:flex-end"><div class="field"><label for="mb-${i}">${T("الفرع")}</label><select id="mb-${i}" data-mb="${esc(u.id)}">${brOpts(adminRow?"__admin":u.allBr?"__all":(u.branch||""))}</select></div>${adminRow?"":`<div class="field" style="flex:0 1 120px"><label for="ms-${i}">${T("الشفت")}</label><select id="ms-${i}" data-ms="${esc(u.id)}">${shOpts(u.shift||"b")}</select></div>`}</div>
       ${adminRow?"":(()=>{ const xb=Array.isArray(u.branches)?u.branches:[], n=u.allBr?T("كل الفروع"):xb.length?T("{n} فرع إضافي",{n:N(xb.length)}):T("لا"); return `<details style="margin-top:6px"><summary class="note" style="cursor:pointer">${T("يغطي فروع ثانية")}: <b>${esc(n)}</b></summary>
         <label class="row" style="gap:6px;margin:8px 0"><input type="checkbox" data-mall="${esc(u.id)}" ${u.allBr?"checked":""}> <b>${T("كل الفروع (يشوفها كلها ويتنقل بينها)")}</b></label>
         ${u.allBr?"":`<div class="mbx">${brs.filter(n=>n!==u.branch).map(n=>`<label class="row" style="gap:6px"><input type="checkbox" data-mxb="${esc(u.id)}" data-b="${esc(n)}" ${xb.includes(n)?"checked":""}> ${esc(n)}</label>`).join("")}</div>`}</details>`; })()}
@@ -3475,10 +3476,10 @@ document.addEventListener("click",async e=>{
   else if (act==="delBranch"){ if(b.dataset.c){ const n=b.dataset.b, s9=clone(S.settings); s9.branches=branchList().filter(x=>x!==n); s9.hiddenBranches=[...new Set((s9.hiddenBranches||[]).concat([n]))];
       if(await save("settings","main",s9)){ render(true); toast(T("تم حذف الفرع من القائمة.")); } } else { b.dataset.c="1"; b.textContent=T("تأكيد الحذف"); } }
   else if (act==="copyInvite"){ const mm=S.members[b.dataset.id]; if(!mm) return; try{ await navigator.clipboard.writeText(inviteText(Object.assign({email:b.dataset.id},mm))); toast(T("تم نسخ رسالة الدعوة.")); }catch(e){ toast(T("تعذّر النسخ.")); } }
-  else if (act==="addMember"){ const nm=$("mName").value.trim().slice(0,60), em=$("mEmail").value.trim().toLowerCase(), br=$("mBranch").value, sh=$("mShift").value==="n"?"n":"m";
+  else if (act==="addMember"){ const nm=$("mName").value.trim().slice(0,60), em=$("mEmail").value.trim().toLowerCase(), br0=$("mBranch").value, allB=br0==="__all", br=allB?(listBranches().filter(n=>!brHidden(n))[0]||""):br0, sv=$("mShift").value, sh=sv==="n"?"n":sv==="m"?"m":"b";
     if(!nm||!/^[^@\s\/]+@[^@\s\/]+\.[^@\s\/]+$/.test(em)||!br){ toast(T("اكتب الاسم وإيميلاً صحيحاً واختر الفرع.")); return; }
     const adminRole=br==="__admin";
-    if(!await save("members",em,{name:nm,email:em,role:adminRole?"admin":"staff",branch:adminRole?"":br,shift:sh,perms:ALLP()})) return;
+    if(!await save("members",em,{name:nm,email:em,role:adminRole?"admin":"staff",branch:adminRole?"":br,shift:sh,allBr:allB,perms:ALLP()})) return;
     { const fk=Object.keys(S.employees).find(k=>canonKey(S.employees[k].name||"")===canonKey(nm)); if(fk){ const fe=clone(S.employees[fk]); if(String(fe.email||"").toLowerCase()!==em){ if(fe.email&&!S.members[String(fe.email).toLowerCase()]) fe.fileEmail=fe.email; fe.email=em; if(!fe.branch&&!adminRole) fe.branch=br; await save("employees",fk,fe);
         try{ const sn=await S.db.collection("empdocs").where("emp","==",fk).get(); for(const x of sn.docs) await x.ref.update({email:em}); }catch(e){} toast(T("تم ربط ملف الموظف «{n}» بهذا الحساب.",{n:fe.name})); } } }
     if(!adminRole){ const cfg=teamCfg(br); if(!cfg.names.some(x=>x.n===nm)) await save("staff",bid(br),{branch:br,names:cfg.names.concat([{n:nm,s:sh}]),m:cfg.m}); }
@@ -3580,7 +3581,8 @@ document.addEventListener("click",async e=>{
 document.addEventListener("change",async e=>{
   const t=e.target;
   if (t.dataset.act==="preview"){ S.preview=t.checked; render(true); return; }
-  if (t.dataset.mb && isAdmin()){ const v=t.value; patchMember(t.dataset.mb,m=>{ if(v==="__admin"){ m.role="admin"; m.branch=""; } else { m.role="staff"; m.branch=v; } }); return; }
+  if (t.dataset.mb && isAdmin()){ const v=t.value; patchMember(t.dataset.mb,m=>{ if(v==="__admin"){ m.role="admin"; m.branch=""; m.allBr=false; } else if(v==="__all"){ m.role="staff"; m.allBr=true; if(!m.branch) m.branch=listBranches().filter(n=>!brHidden(n))[0]||""; m.shift=m.shift||"b"; } else { m.role="staff"; m.branch=v; m.allBr=false; } });
+    if(v==="__all") toast(T("صار يشوف كل الفروع ويتنقل بينها.")); return; }
   if (t.dataset.mall && isAdmin()){ const c=t.checked; patchMember(t.dataset.mall,m=>{ m.allBr=c; }); toast(T(c?"صار يشوف كل الفروع ويتنقل بينها.":"رجع لفروعه المحددة.")); return; }
   if (t.dataset.mxb && isAdmin()){ const bn=t.dataset.b, c=t.checked; patchMember(t.dataset.mxb,m=>{ const L=new Set(Array.isArray(m.branches)?m.branches:[]); if(c) L.add(bn); else L.delete(bn); m.branches=[...L]; }); return; }
   if (t.dataset.ms && isAdmin()){ const v=t.value; patchMember(t.dataset.ms,m=>{ m.shift=v==="n"?"n":v==="m"?"m":"b"; }); toast(T("تم حفظ شفت الموظف. يقدر يسوي مهام شفته بس.")); return; }
