@@ -74,6 +74,26 @@ if (mode === "events") {
       if (await send(t, title, body)) sentN++; }
     console.log("nag reminders sent:", sentN);
   }
+
+  /* expiry: once a day (first run after 9:00 Riyadh) tell each branch and the admin about batches expired or due within 7 days */
+  if (rh >= 9) {
+    const jr = db.doc("jobs/expiry"); const lastE = ((await jr.get()).data() || {}).last;
+    if (lastE !== rday) {
+      await jr.set({ last: rday, at: Date.now() });
+      const today = new Date(rday + "T12:00:00Z"), byBr = {};
+      (await db.collection("expiry").get()).docs.forEach(d => { const x = d.data(); if (!x.branch) return; let ex = 0, cr = 0; const names = [];
+        Object.entries(x.items || {}).forEach(([n, ls]) => (ls || []).forEach(l => { if (!l || !l.d) return; const left = Math.round((new Date(l.d + "T12:00:00Z") - today) / 864e5);
+          if (left < 0) { ex++; names.push(n); } else if (left <= 7) { cr++; names.push(n + " (" + left + ")"); } }));
+        if (ex || cr) byBr[x.branch] = { ex, cr, names }; });
+      let sentE = 0;
+      for (const t of tokens) { const em = String(t.email || "").toLowerCase(), en = t.lang === "en";
+        if (isAdminEmail(em)) { const brs = Object.entries(byBr); if (!brs.length) continue; const ex = brs.reduce((a, [, v]) => a + v.ex, 0), cr = brs.reduce((a, [, v]) => a + v.cr, 0);
+          if (await send(t, en ? "Expiry alert" : "تنبيه صلاحية", (en ? `${ex} expired · ${cr} within 7 days — ` : `${ex} منتهي · ${cr} خلال 7 أيام — `) + brs.map(([b, v]) => `${b} (${v.ex + v.cr})`).join("، "))) sentE++; continue; }
+        const br = (members[em] || {}).branch || t.branch, v = byBr[br]; if (!v) continue;
+        if (await send(t, en ? "Expiry alert" : "تنبيه صلاحية", (en ? `${v.ex} expired · ${v.cr} within 7 days: ` : `${v.ex} منتهي · ${v.cr} خلال 7 أيام: `) + v.names.slice(0, 5).join("، "))) sentE++; }
+      console.log("expiry alerts sent:", sentE);
+    }
+  }
 }
 if (mode !== "events") {
   const morning = mode === "remind-m";

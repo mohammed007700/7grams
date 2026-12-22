@@ -288,6 +288,10 @@ table.bt tr.tot td:nth-child(2){background:var(--surface)}
 .wlt td.hv{background:#fbecec;font-weight:600}
 .wlt tr.tot td{background:var(--surface)}
 .wlt th.mute{color:var(--muted);opacity:.6}
+.exr{border-top:1px solid var(--line);padding:12px 16px}
+.exr:first-child{border-top:0}
+.exh{display:flex;gap:10px;align-items:flex-start}
+.exd{margin-top:8px}
 .hamb{border:0;background:none;padding:6px;cursor:pointer;display:flex;color:var(--ink);border-radius:10px}
 .hamb.none{display:none}
 .hamb svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
@@ -827,6 +831,42 @@ const EN = {
 "الشفتين":"Both shifts",
 "باقي مهام شفت الليل":"Night shift tasks not finished",
 "خلصت {a} من {b} مهمة. كمّل المهام وقفل الجرد.":"You finished {a} of {b} tasks. Finish the tasks and close the count.",
+"الصلاحية":"Expiry",
+"تتبع الصلاحية":"Expiry tracker",
+"كل منتج تقدر تحط له أكثر من تاريخ انتهاء، والتطبيق ينبّهك قبل ما ينتهي":"Each product can have several expiry dates; the app warns you before they expire",
+"منتهي":"Expired",
+"حرج (7 أيام)":"Critical (7 days)",
+"تنبيه (30 يوم)":"Warning (30 days)",
+"الدفعات":"Batches",
+"منتجات الصلاحية":"Expiry products",
+"منتج في كل سطر. الترتيب هنا هو ترتيب القائمة.":"One product per line. This order is the list order.",
+"تخلّص منه":"Dispose",
+"استخدمه بسرعة":"Use urgently",
+"راقبه":"Monitor",
+"سليم":"OK",
+"أكثر من 30 يوم":"More than 30 days",
+"يحتاج انتباه":"Needs attention",
+"بدون تاريخ":"No date",
+"منتهي من {n} يوم":"Expired {n} days ago",
+"ينتهي اليوم":"Expires today",
+"الكمية {q}":"Qty {q}",
+"ما فيه تاريخ":"No date",
+"+ تاريخ / تعديل":"+ Date / edit",
+"حرج":"Critical",
+"تنبيه":"Warning",
+"انتهى / شيله":"Used up / remove",
+"تاريخ الانتهاء":"Expiry date",
+"ملاحظة":"Note",
+"اختياري":"optional",
+"إضافة التاريخ":"Add date",
+"ما فيه منتجات بهذا الفلتر":"No products match this filter",
+"منتج مو موجود في القائمة":"Product not in the list",
+"اختر تاريخ الانتهاء.":"Pick the expiry date.",
+"تمت إضافة التاريخ لـ {n}.":"Date added for {n}.",
+"تم الحذف.":"Removed.",
+"انضاف المنتج، حط له تاريخ.":"Product added; give it a date.",
+"تنبيه صلاحية":"Expiry alert",
+"{a} منتهي · {b} ينتهي خلال 7 أيام":"{a} expired · {b} expire within 7 days",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -904,7 +944,7 @@ try { S.taskLocal = JSON.parse(localStorage.getItem("7g-tasks") || "{}") || {}; 
 try { S.empLocal = JSON.parse(localStorage.getItem("7g-emp") || "{}") || {}; } catch(e){ S.empLocal={}; }
 const isAdmin = () => S.admin && !S.preview;
 const staffEntry = () => (S.admin || !S.me) ? null : {b:S.me.branch||"",p:S.me.perms};
-const can = sec => { if (isAdmin()||sec==="profile"||sec==="overtime"||sec==="waste") return true; const e=staffEntry(); return e&&e.p ? e.p[sec]!==false : (S.settings.perms||{})[sec]!==false; };
+const can = sec => { if (isAdmin()||sec==="profile"||sec==="overtime"||sec==="waste"||sec==="expiry") return true; const e=staffEntry(); return e&&e.p ? e.p[sec]!==false : (S.settings.perms||{})[sec]!==false; };
 
 /* staff cannot read the all-branches sales document, so each branch gets its own copy */
 async function mirrorSales(mk,d){
@@ -1171,7 +1211,7 @@ function orderKpis(st){
 }
 function vHome(){
   const b=selBranch(), locked=!!lockBranch();
-  let h=`<h1>${T("الرئيسية")}</h1><p class="sub">${T("ملخص {m}",{m:ML()})}${b?" · "+esc(b):""}</p><div class="stack">`+navNote()+pushCard();
+  let h=`<h1>${T("الرئيسية")}</h1><p class="sub">${T("ملخص {m}",{m:ML()})}${b?" · "+esc(b):""}</p><div class="stack">`+navNote()+pushCard()+expAlertCard(b);
   let any=false;
   if (can("sales")) { any=true; const st=salesStats(S.month,b), stAll=b?salesStats(S.month):st;
     h+=salesHero(st,b);
@@ -1790,7 +1830,7 @@ function saveProgress(b,date,sh){ if(!S.db||!b) return; const p=taskProgress(b,d
 const nowShift = () => { const h=new Date().getHours(); return h>=6&&h<18?{sh:"m",date:todayKey}:h>=18?{sh:"n",date:todayKey}:h<3?{sh:"n",date:(()=>{ const d=new Date(); d.setDate(d.getDate()-1); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); })()}:null; };
 setInterval(()=>{ try{ if(!S.me||isAdmin()) return; const b=myBranch(), cur=nowShift(); if(!b||!cur) return; const ms=myShift(); if(ms&&ms!==cur.sh) return;
   const p=taskProgress(b,cur.date,cur.sh); if(!p.n||p.done>=p.n) return;
-  showLocal(T(cur.sh==="m"?"باقي مهام شفت الصباح":"باقي مهام شفت الليل"),T("خلصت {a} من {b} مهمة. كمّل المهام وقفل الجرد.",{a:N(p.done),b:N(p.n)})); }catch(e){} }, 5*60*1000);
+  showLocal(T(cur.sh==="m"?"باقي مهام شفت الصباح":"باقي مهام شفت الليل"),T("خلصت {a} من {b} مهمة. كمّل المهام وقفل الجرد.",{a:p.done,b:p.n})); }catch(e){} }, 5*60*1000);
 function dayProgress(b,date){ const m=taskProgress(b,date,"m"), e=taskProgress(b,date,"n"); return {m,e,f:m.f+e.f,t:m.t+e.t,done:m.done+e.done,n:m.n+e.n,iss:m.iss+e.iss}; }
 const shiftTasks = sh => allTaskDefs(sh,S.teamDate);
 const taskId = (b,def) => S.teamDate+"_"+bid(b)+"_"+S.teamShift+"_"+def.id;
@@ -2282,6 +2322,71 @@ async function otImport(file){
     if (await save("overtime",P+"_"+e.id,{period:P,emp:e.id,name:e.name||"",no:e.no||"",branch:e.branch||"",email:String(e.email||"").toLowerCase(),by:"admin",days,updatedAt:todayKey})) n++; }
   S.otDraft=null; render(true); toast(T("تم رفع أوفر تايم {n} موظف.",{n:N(n)})+(miss.length?" "+T("ما لقيت: {l}",{l:miss.slice(0,5).join("، ")}):""));
 }
+/* ---------- expiry tracker: every product can have several open batches, each with its own expiry date ----------
+   status as in the Excel sheet: expired (<0) dispose · critical (0–7 days) use urgently · warning (8–30) monitor · ok */
+const DEF_EXP=["Classic Cookies (40PCS)","Double Choc Cookies (32PCS)","Hayla Cookies (40PCS)","Mini Classic Cookies Can","Mini Dates Cookies Can","Mini cheese croissants","Mini Zatar Croissants","Mini Plain Croissants","Mini Nutella Croissants","Almond Truffle Bar Boxes","Brownies Boxes","Cookies Brownies (25PCS)","Chocolate Suffle Cake (25PCS)","Carrot cake","Madrid cake","Chocolate cake","Chocolate Sauce","Slice Marble Cake","Slice Chocolate Cake","Chocolate Bar (Pistacio)","Chocolate Bar (Roche)","Chocolate Bar (Kinder)","ETHIOPIA GUJI BEANS KG","COLUMBIA SIERRA NEVADA BEANS KG","ETHIOPIAN GUJI CAN 250","COLUMBIAN BEANS CAN 250","Sea salt","Dry zaatar","New Chocolate powder","Ice Cream Powder","Matcha powder","Almond milk","Coconut milk","Oat milk","White Sugar Packet","Brown Sugar Packet","Steviana Sugar","Flavor Passion Fruit","Flavor Mint Green","Flavor Pomegranate","Flavor Sugar Cane","Flavor MARACUJA","Sugar Matcha Syrup","Monin caramel sauce","Perrier sparkling water","Star Soda Soft Drink","Condensed milk","Full Fat Milk"];
+const expItems = () => Array.isArray(S.settings.expItems)&&S.settings.expItems.length ? S.settings.expItems : DEF_EXP;
+const expDoc = b => (S.expiry||{})[bid(b)]||{};
+const daysLeft = d => Math.round((new Date(d+"T12:00:00")-new Date(todayKey+"T12:00:00"))/864e5);
+const expSt = n => n<0?["exp","bad","منتهي","تخلّص منه"]:n<=7?["crit","bad","حرج","استخدمه بسرعة"]:n<=30?["warn","warn","تنبيه","راقبه"]:["ok","good","سليم","—"];
+function expLots(b){ const items=expDoc(b).items||{}, names=[...new Set(expItems().concat(Object.keys(items)))], out=[];
+  names.forEach(n=>(items[n]||[]).forEach(l=>{ if(l&&l.d) out.push(Object.assign({n},l,{left:daysLeft(l.d)})); })); return out; }
+function expCounts(b){ const c={exp:0,crit:0,warn:0,ok:0}; expLots(b).forEach(l=>c[expSt(l.left)[0]]++); return c; }
+function expAlertCard(b){
+  const brs=b?[b]:(isAdmin()?listBranches().filter(brVisible):[]); let ex=0,cr=0; const who=[];
+  brs.forEach(n=>{ const c=expCounts(n); ex+=c.exp; cr+=c.crit; if(c.exp||c.crit) who.push(brLabel(n)+" ("+(c.exp+c.crit)+")"); });
+  if (!ex&&!cr) return "";
+  return `<button class="card" data-tab="expiry" style="text-align:start;border-inline-start:4px solid var(--bad);cursor:pointer;font:inherit;color:inherit;width:100%"><b>${T("تنبيه صلاحية")}</b><div class="note">${T("{a} منتهي · {b} ينتهي خلال 7 أيام",{a:N(ex),b:N(cr)})}${!b&&who.length?" · "+esc(who.slice(0,4).join("، ")):""}</div></button>`;
+}
+function vExpiry(){
+  const a=isAdmin(), b=selBranch();
+  let h=`<h1>${T("تتبع الصلاحية")}</h1><p class="sub">${T("كل منتج تقدر تحط له أكثر من تاريخ انتهاء، والتطبيق ينبّهك قبل ما ينتهي")}${b?" · "+esc(brLabel(b)):""}</p><div class="stack">`;
+  if (!b){ if(!a) return h+`<div class="card soft empty"><b>${T("حسابك مو مربوط بفرع")}</b></div></div>`;
+    const brs=listBranches().filter(brVisible);
+    h+=`<div class="card"><div class="card-h"><h2>${T("كل الفروع")}</h2><button class="btn sm" data-act="expExportAll">${T("تحميل Excel لكل الفروع")}</button></div><div class="tw"><table><thead><tr><th>${T("الفرع")}</th><th class="n">${T("منتهي")}</th><th class="n">${T("حرج (7 أيام)")}</th><th class="n">${T("تنبيه (30 يوم)")}</th><th class="n">${T("الدفعات")}</th><th></th></tr></thead><tbody>
+      ${brs.map(n=>{ const c=expCounts(n), tot=c.exp+c.crit+c.warn+c.ok; return `<tr><td>${esc(brLabel(n))}</td><td class="n">${c.exp?`<span class="pill bad">${N(c.exp)}</span>`:"—"}</td><td class="n">${c.crit?`<span class="pill bad">${N(c.crit)}</span>`:"—"}</td><td class="n">${c.warn?`<span class="pill warn">${N(c.warn)}</span>`:"—"}</td><td class="n">${tot?N(tot):`<span class="note">${T("ما تعبّى")}</span>`}</td><td class="n"><button class="btn sm" data-br="${esc(n)}">${T("عرض")}</button></td></tr>`; }).join("")}</tbody></table></div></div>
+      <div class="card soft"><h2>${T("منتجات الصلاحية")}</h2><p class="note">${T("منتج في كل سطر. الترتيب هنا هو ترتيب القائمة.")}</p><textarea id="expItems" rows="8" style="width:100%">${esc(expItems().join("\n"))}</textarea><button class="btn" data-act="expItemsSave" style="margin-top:8px">${T("حفظ المنتجات")}</button></div>`;
+    return h+"</div>"; }
+  const c=expCounts(b), items=expDoc(b).items||{}, names=[...new Set(expItems().concat(Object.keys(items)))], F=S.expF||"all", q=(S.expQ||"").trim().toLowerCase();
+  h+=`<div class="ek"><div class="ekc"><small>${T("منتهي")}</small><b style="color:${c.exp?"var(--bad)":"inherit"}">${N(c.exp)}</b><span class="note">${T("تخلّص منه")}</span></div><div class="ekc"><small>${T("حرج (7 أيام)")}</small><b style="color:${c.crit?"var(--bad)":"inherit"}">${N(c.crit)}</b><span class="note">${T("استخدمه بسرعة")}</span></div><div class="ekc"><small>${T("تنبيه (30 يوم)")}</small><b>${N(c.warn)}</b><span class="note">${T("راقبه")}</span></div><div class="ekc"><small>${T("سليم")}</small><b>${N(c.ok)}</b><span class="note">${T("أكثر من 30 يوم")}</span></div></div>
+  <div class="row" style="align-items:flex-end;gap:8px"><div class="field" style="flex:1 1 200px;margin:0"><label for="expQ">${T("بحث")}</label><input id="expQ" value="${esc(S.expQ||"")}" placeholder="${T("اسم المنتج")}"></div>
+    <div class="seg">${[["all","الكل"],["alert","يحتاج انتباه"],["empty","بدون تاريخ"]].map(([k,t])=>`<button data-expf="${k}" class="${F===k?"on":""}">${T(t)}</button>`).join("")}</div>${a?`<button class="btn sm" data-act="expExport">${T("تحميل Excel")}</button>`:""}</div>`;
+  const rows=names.map(n=>{ const ls=(items[n]||[]).map((l,i)=>Object.assign({i},l,{left:l.d?daysLeft(l.d):null})).sort((x,y)=>(x.left??1e9)-(y.left??1e9)); return {n,ls,min:ls.length?ls[0].left:null}; })
+    .filter(r=>(!q||r.n.toLowerCase().includes(q))&&(F==="all"||(F==="alert"&&r.min!=null&&r.min<=30)||(F==="empty"&&!r.ls.length)))
+    .sort((x,y)=>(x.min??1e9)-(y.min??1e9));
+  h+=`<div class="eg">${rows.map(r=>{ const open=S.expOpen===r.n;
+    return `<div class="exr"><div class="exh"><div style="flex:1;min-width:0"><b>${esc(r.n)}</b><div class="row" style="gap:6px;margin-top:6px">${r.ls.length?r.ls.map(l=>{ const st=expSt(l.left); return `<span class="pill ${st[1]}" title="${esc(T(st[3]))}"><bdi>${esc(fmtDate(l.d))}</bdi> · ${l.left<0?T("منتهي من {n} يوم",{n:N(-l.left)}):l.left===0?T("ينتهي اليوم"):T("باقي {n} يوم",{n:N(l.left)})}${l.q?" · "+T("الكمية {q}",{q:esc(l.q)}):""}</span>`; }).join(""):`<span class="note">${T("ما فيه تاريخ")}</span>`}</div></div><button class="btn sm" data-expo="${esc(r.n)}">${open?T("إغلاق"):T("+ تاريخ / تعديل")}</button></div>
+    ${open?`<div class="exd">${r.ls.map(l=>{ const st=expSt(l.left); return `<div class="row" style="align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span class="pill ${st[1]}">${T(st[2])}</span><bdi>${esc(fmtDate(l.d))}</bdi>${l.q?`<span class="note">${T("الكمية {q}",{q:esc(l.q)})}</span>`:""}${l.note?`<span class="note">${esc(l.note)}</span>`:""}<span class="note">${T(st[3])}</span><button class="btn sm" style="margin-inline-start:auto" data-expdel="${esc(r.n)}" data-i="${l.i}">${T("انتهى / شيله")}</button></div>`; }).join("")}
+      <div class="row" style="align-items:flex-end;margin-top:8px"><div class="field" style="max-width:170px;margin:0"><label for="exd">${T("تاريخ الانتهاء")}</label><input id="exd" type="date"></div><div class="field" style="max-width:110px;margin:0"><label for="exq">${T("الكمية")}</label><input id="exq" inputmode="decimal" placeholder="—"></div><div class="field" style="flex:1 1 160px;margin:0"><label for="exn">${T("ملاحظة")}</label><input id="exn" placeholder="${T("اختياري")}"></div><button class="btn pri" data-expadd="${esc(r.n)}">${T("إضافة التاريخ")}</button></div></div>`:""}</div>`; }).join("")||`<div class="card soft empty"><b>${T("ما فيه منتجات بهذا الفلتر")}</b></div>`}</div>`;
+  h+=`<div class="card soft"><div class="row" style="align-items:flex-end"><div class="field" style="flex:1;margin:0"><label for="exNew">${T("منتج مو موجود في القائمة")}</label><input id="exNew" placeholder="${T("اسم المنتج")}"></div><button class="btn" data-act="expNewItem">${T("إضافة منتج")}</button></div></div>`;
+  return h+"</div>";
+}
+async function expSave(b,fn,msg){ const d=clone(expDoc(b)); d.branch=b; d.items=d.items||{}; fn(d.items); d.updatedAt=todayKey; d.by=String((S.me&&S.me.name)||S.email||"").slice(0,60);
+  if (await save("expiry",bid(b),d)){ render(true); if(msg) toast(msg); return true; } return false; }
+function expExport(brs){
+  if (typeof XLSX==="undefined"){ toast(T("تعذّر تحميل مكتبة Excel. حدّث الصفحة.")); return; }
+  const wb=XLSX.utils.book_new(), used=new Set();
+  brs.forEach(b=>{ const A=[["#","Item Name","Quantity","Expiry Date","Days Remaining","Status","Action Required","Remarks"]]; let k=1;
+    const items=expDoc(b).items||{}; [...new Set(expItems().concat(Object.keys(items)))].forEach(n=>{ const ls=(items[n]||[]).filter(l=>l&&l.d).sort((x,y)=>x.d<y.d?-1:1);
+      if(!ls.length){ A.push([k++,n,"","","","","",""]); return; }
+      ls.forEach(l=>{ const left=daysLeft(l.d), st=left<0?"Expired":left<=7?"Critical":left<=30?"Warning":"OK"; A.push([k++,n,l.q||"",l.d,left,st,st==="Expired"?"Dispose":st==="Critical"?"Urgent Usage":"Monitor",l.note||""]); }); });
+    const ws=XLSX.utils.aoa_to_sheet(A); ws["!cols"]=[{wch:4},{wch:34},{wch:9},{wch:12},{wch:9},{wch:9},{wch:14},{wch:20}];
+    let nm=String(b).replace(/[\\\/\?\*\[\]:]/g," ").slice(0,28), key=nm, i=2; while(used.has(key)) key=nm.slice(0,25)+" "+(i++); used.add(key); XLSX.utils.book_append_sheet(wb,ws,key); });
+  XLSX.writeFile(wb,`expiration_tracker_${todayKey}.xlsx`);
+}
+document.addEventListener("click",async e=>{
+  const t=e.target; const o=t.closest("[data-expo]"); if(o){ S.expOpen=S.expOpen===o.dataset.expo?null:o.dataset.expo; render(true); return; }
+  const f=t.closest("[data-expf]"); if(f){ S.expF=f.dataset.expf; render(true); return; }
+  const b=selBranch(); if(!b) return;
+  const ad=t.closest("[data-expadd]"); if(ad){ const n=ad.dataset.expadd, d=($("exd")||{}).value, q=(($("exq")||{}).value||"").trim().slice(0,12), note=(($("exn")||{}).value||"").trim().slice(0,80);
+    if(!d){ toast(T("اختر تاريخ الانتهاء.")); return; } await expSave(b,it=>{ (it[n]=it[n]||[]).push({d,q,note,at:Date.now()}); },T("تمت إضافة التاريخ لـ {n}.",{n}));
+    const left=daysLeft(d); if(left<=7) notifyAdmin(["Expiry soon","صلاحية قريبة"],[`${n} · ${d}`,`${n} · ${d}`],b); return; }
+  const dl=t.closest("[data-expdel]"); if(dl){ const n=dl.dataset.expdel, i=+dl.dataset.i; await expSave(b,it=>{ (it[n]||[]).splice(i,1); if(it[n]&&!it[n].length) delete it[n]; },T("تم الحذف.")); return; } });
+document.addEventListener("input",e=>{ if(e.target.id==="expQ"){ S.expQ=e.target.value; clearTimeout(S._expT); S._expT=setTimeout(()=>{ render(true); const el=$("expQ"); if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } },250); } });
+/* in the app: one reminder a day per device about batches that are expired or due within 7 days */
+setTimeout(()=>{ try{ if(!S.me) return; const b=selBranch()||myBranch(); const brs=b?[b]:(isAdmin()?listBranches():[]); let ex=0,cr=0; brs.forEach(n=>{ const c=expCounts(n); ex+=c.exp; cr+=c.crit; });
+  if(!(ex||cr)) return; const k="7g-expnote"; if(localStorage.getItem(k)===todayKey) return; localStorage.setItem(k,todayKey);
+  showLocal(T("تنبيه صلاحية"),T("{a} منتهي · {b} ينتهي خلال 7 أيام",{a:ex,b:cr})); }catch(e){} },8000);
 function vProfile(){
   const a=isAdmin();
   if (!a){ const e=myEmployee();
@@ -2824,6 +2929,7 @@ const ICON = {
   order:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
   tasks:'<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
   overtime:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
+  expiry:'<path d="M6 2h12M6 22h12M7 2c0 5 10 5 10 10S7 17 7 22M17 2c0 5-10 5-10 10s10 5 10 10"/>',
   profile:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17c.6-1.8 2-2.8 3.5-2.8s2.9 1 3.5 2.8M15 9h4M15 13h4"/>',
   team:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.3c2.1.8 3.5 2.9 3.5 5.7"/>',
   more:'<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
@@ -2831,8 +2937,8 @@ const ICON = {
   users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v6M16 11h6"/>',
   out:'<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>'
 };
-const BOTTOM=["home","tasks","profile","overtime","waste"];
-const NAVG=[[null,["home","tasks","profile","overtime","waste"]],["العمليات",["sales","menu","order","team","reviews"]],["الإعدادات",["more"]]];
+const BOTTOM=["home","tasks","profile","overtime","expiry","waste"];
+const NAVG=[[null,["home","tasks","profile","overtime","expiry","waste"]],["العمليات",["sales","menu","order","team","reviews"]],["الإعدادات",["more"]]];
 let DRC={}; try{ DRC=JSON.parse(localStorage.getItem("7g-drc")||"{}")||{}; }catch(e){}
 const tabLabel = k => T(k==="profile"&&isAdmin()?"ملفات الموظفين":k==="more"?"الإعدادات والحساب":k==="team"?"مبيعات الموظفين":(TABS.find(t=>t[0]===k)||["",""])[1]);
 function renderDrawer(){
@@ -2863,7 +2969,7 @@ function navNote(){
   if (seen) return "";
   return `<div class="navnote"><svg viewBox="0 0 24 24" style="width:26px;height:26px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;flex:none"><path d="M4 7h16M4 12h16M4 17h16"/></svg><div><b>${T("انتقلت الأقسام للشريط الجانبي")}</b><span>${T("الرئيسية والمهام والملفات والتوالف تحت. باقي الأقسام من زر ☰ فوق.")}</span></div><button class="btn sm" data-act="navNoteOk">${T("تمام")}</button></div>`;
 }
-const TABS=[["home","الرئيسية"],["tasks","المهام"],["profile","بياناتي"],["overtime","الأوفر تايم"],["sales","المبيعات"],["menu","القائمة"],["order","الطلب"],["team","الموظفين"],["waste","التوالف"],["reviews","التقييمات"],["more","المزيد"]];
+const TABS=[["home","الرئيسية"],["tasks","المهام"],["profile","بياناتي"],["overtime","الأوفر تايم"],["expiry","الصلاحية"],["sales","المبيعات"],["menu","القائمة"],["order","الطلب"],["team","الموظفين"],["waste","التوالف"],["reviews","التقييمات"],["more","المزيد"]];
 let dirty=false;
 function render(force){
   const ae=document.activeElement;
@@ -2885,7 +2991,7 @@ function render(force){
   killCharts();
   const inApp=S.auth==="in"; $("role").style.display=inApp?"":"none"; document.querySelector(".month").style.display=inApp?"":"none"; $("nav").style.display=inApp?"":"none";
   if (S.auth!=="in"){ $("tabs").innerHTML=""; $("side").classList.add("none"); $("brBtn").classList.add("none"); $("main").innerHTML=vLogin(); return; }
-  $("main").innerHTML=({home:vHome,tasks:vTasks,profile:vProfile,overtime:vOTTab,sales:vSales,menu:vMenu,order:vOrder,team:vTeam,waste:vWaste,reviews:vReviews,more:vMore})[S.tab]();
+  $("main").innerHTML=({home:vHome,tasks:vTasks,profile:vProfile,overtime:vOTTab,expiry:vExpiry,sales:vSales,menu:vMenu,order:vOrder,team:vTeam,waste:vWaste,reviews:vReviews,more:vMore})[S.tab]();
   if (S.tab==="home" && can("sales")) { const st=salesStats(S.month,selBranch()); if (st.keys.length) chartCumulative("cHome",st); }
   if (S.tab==="sales") { const st=salesStats(S.month,curSalesBranch()); if (st.keys.length) chartDaily("cDaily",st); }
   if (S.tab==="waste") { const ws=wasteStats(S.month,curWasteBranch()); if (ws) chartWaste("cWaste",ws); }
@@ -3288,6 +3394,10 @@ document.addEventListener("click",async e=>{
   if (act==="dlReport") return downloadReport();
   if (act==="enablePush") return registerPush(false);
   if (act==="months") return openMonths();
+  if (act==="expExport"){ const br=selBranch(); if(br) expExport([br]); return; }
+  if (act==="expExportAll"){ expExport(listBranches().filter(brVisible)); return; }
+  if (act==="expItemsSave"){ const v=($("expItems").value||"").split("\n").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean); if(!v.length) return; if(await save("settings","main",Object.assign(clone(S.settings),{expItems:[...new Set(v)].slice(0,200)}))){ render(true); toast(T("تم حفظ المنتجات.")); } return; }
+  if (act==="expNewItem"){ const br=selBranch(), n=(($("exNew")||{}).value||"").replace(/\s+/g," ").trim().slice(0,60); if(!br||!n) return; S.expOpen=n; await expSave(br,it=>{ it[n]=it[n]||[]; },T("انضاف المنتج، حط له تاريخ.")); return; }
   if (act==="wasteView"){ S.wasteView=b.dataset.v; render(true); return; }
   if (act==="wlSave"){ const br=selBranch(), D=S.wlDraft; if(!br||!D) return; const d=new Date(), me=S.me||{}, date=S.wlDate||todayKey;
     const doc={date,mk:date.slice(0,7),branch:br,items:D.items,by:String(me.name||S.email||"").slice(0,60),time:pad(d.getHours())+":"+pad(d.getMinutes())};
@@ -3488,6 +3598,7 @@ S.dl={save:async({filename,data})=>{ const blob=data instanceof Blob?data:new Bl
       sub(fs.collection("overtime"),q=>{ S.overtime=map(q); render(); });
       sub(fs.collection("invent").orderBy("date","desc").limit(600),q=>{ S.invent=map(q); render(); });
       sub(fs.collection("wastelog").orderBy("date","desc").limit(3000),q=>{ S.wastelog=map(q); render(); });
+      sub(fs.collection("expiry"),q=>{ S.expiry=map(q); render(); });
       ["menu","menub","sales","waste","reviews","wasteb","orders","stock","staff","members"].forEach(c=>sub(fs.collection(c),q=>{ S[c]=map(q); render(); }));
       sub(fs.collection("comments").orderBy("date","desc").limit(300),q=>{ S.comments=map(q); render(); });
       { const since=Date.now(); try{ sub(fs.collection("notify").orderBy("at","desc").limit(150),q=>{ S.notes=q.docs.map(d=>Object.assign({id:d.id},d.data()));
@@ -3503,7 +3614,7 @@ S.dl={save:async({filename,data})=>{ const blob=data instanceof Blob?data:new Bl
       sub(fs.collection("employees").where("email","==",email),q=>{ S.employees=map(q); render(); });
       sub(fs.collection("overtime").where("email","==",email),q=>{ S.overtime=map(q); render(); });
       const b=me.branch; if(!b) return;
-      ["invent","wastelog","menub","reviews","wasteb","comments","orders","stock","staff","empsales","tasklog"].forEach(c=>sub(fs.collection(c).where("branch","==",b),q=>{ S[c]=map(q); render(); }));
+      ["invent","wastelog","expiry","menub","reviews","wasteb","comments","orders","stock","staff","empsales","tasklog"].forEach(c=>sub(fs.collection(c).where("branch","==",b),q=>{ S[c]=map(q); render(); }));
       sub(fs.collection("salesb").where("branch","==",b),q=>{ const o={}, rk={}; q.docs.forEach(d=>{ const x=d.data(); o[x.month]={branches:{[b]:x.total||0},bt:{[b]:x.target||0},bd:{[b]:x.days||{}},bo:{[b]:x.orders||0},bod:{[b]:x.od||{}},days:x.days||{},file:x.file||"",updatedAt:x.updatedAt||""}; rk[x.month]={r:x.rk||0,n:x.rn||0}; }); S.sales=o; S.salesRank=rk; render(); });
     }
   });
