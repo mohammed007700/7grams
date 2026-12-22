@@ -40,7 +40,10 @@ service cloud.firestore {
     match /employees/{id} { allow read: if isAdmin() || (signedIn() && resource.data.email == email()); allow write: if isAdmin(); }
     match /empdocs/{id}   { allow read: if isAdmin() || (signedIn() && resource.data.email == email()); allow write: if isAdmin(); }
     match /overtime/{id} { allow read: if isAdmin() || (signedIn() && resource.data.email == email());
-                           allow create, update: if isAdmin() || (isStaff() && request.resource.data.email == email() && (resource == null || resource.data.email == email()));
+                           allow create: if isAdmin() || (isStaff() && request.resource.data.email == email());
+                           allow update: if isAdmin() || (isStaff() && request.resource.data.email == email() && resource.data.email == email()
+                                            && resource.data.get('days', {}).diff(request.resource.data.get('days', {})).changedKeys().size() == 0
+                                            && resource.data.get('days', {}).diff(request.resource.data.get('days', {})).removedKeys().size() == 0);
                            allow delete: if isAdmin(); }
     match /push/{id}   { allow read: if isAdmin(); allow create, update: if signedIn() && request.resource.data.email == email(); allow delete: if isAdmin() || (signedIn() && resource.data.email == email()); }
     match /notify/{id} { allow read, update, delete: if isAdmin(); allow create: if signedIn() && request.resource.data.email == email(); }

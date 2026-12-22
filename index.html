@@ -874,6 +874,12 @@ const EN = {
 "كل الفروع (يشوفها كلها ويتنقل بينها)":"All branches (sees all and switches between them)",
 "رجع لفروعه المحددة.":"Back to their selected branches.",
 "موظف يغطي كل الفروع":"Staff · covers all branches",
+"حط وقت الدخول والخروج مع بعض قبل الحفظ (أو أشّر يوم إجازة). بعد الحفظ ما تقدر تعدّل.":"Enter time in and out together before saving (or tick day off). You can't edit after saving.",
+"ما فيه أيام جديدة تنحفظ.":"No new days to save.",
+"محفوظ. التعديل من المدير بس.":"Saved. Only the manager can change it.",
+"يومك محفوظ. إذا فيه غلط بلّغ المدير يعدّله.":"Your day is saved. If something is wrong, ask your manager to fix it.",
+"حط الدخول والخروج مع بعض. بعد الحفظ ما تقدر تعدّل، التعديل من المدير بس.":"Enter time in and out together. After saving you can't edit; only the manager can.",
+"الأيام اللي فاتت (تقدر تعبّي اللي ما انحفظ)":"Past days (you can fill the ones not saved)",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -2229,21 +2235,22 @@ function otDoc(P,id){ return (S.overtime||{})[P+"_"+id]; }
 function otTotals(P,id,days){ const d=days||((otDoc(P,id)||{}).days)||{}; let w=0,ot=0,wd=0,off=0; otDays(P).forEach(k=>{ const c=otCalc(d[k]); if(c.w!=null){ w+=c.w; ot+=c.ot; wd++; } if(c.off&&c.w==null) off++; }); return {w,ot,wd,off}; }
 /* staff: log your own hours every day; the result is the total from the 21st to the 20th */
 function staffOT(e){
-  const P=otDefaultP(), days=otDays(P).filter(k=>k<=todayKey), doc=otDoc(P,e.id)||{};
+  const P=otDefaultP(), days=otDays(P).filter(k=>k<=todayKey), doc=otDoc(P,e.id)||{}, srv=doc.days||{}, lk=k=>!!srv[k], dis=k=>lk(k)?` disabled title="${T("محفوظ. التعديل من المدير بس.")}"`:"";
   const D=S.otDraft&&S.otDraft.id===e.id&&S.otDraft.P===P?S.otDraft:(S.otDraft={id:e.id,P,days:clone(doc.days||{}),dirty:false});
   const t=otTotals(P,e.id,D.days), ended=todayKey>otDays(P).slice(-1)[0], x=D.days[todayKey]||{}, c=otCalc(x);
   const pp=(()=>{ let y=+P.slice(0,4), m=+P.slice(5)-1; if(!m){m=12;y--;} return y+"-"+pad(m); })(), pd=otDoc(pp,e.id), pt=pd?otTotals(pp,e.id):null;
   const DN=LANG==="ar"?["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"]:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   let h=`<div class="card"><div class="card-h"><div><h2>${T("الأوفر تايم")}</h2><div class="note"><bdi>${esc(otLabel(P))}</bdi></div></div>${D.dirty?`<span class="pill warn">${T("غير محفوظ")}</span>`:""}</div>
     <div class="tgh" style="margin:4px 0 6px">${T("اليوم")} · <bdi>${esc(fmtDate(todayKey))}</bdi></div>
-    <div class="row" style="align-items:flex-end"><div class="field" style="max-width:150px"><label for="sti">${T("وقت الدخول")}</label><input id="sti" type="time" data-oti="${todayKey}" value="${esc(x.i||"")}"></div><div class="field" style="max-width:150px"><label for="sto">${T("وقت الخروج")}</label><input id="sto" type="time" data-oto="${todayKey}" value="${esc(x.o||"")}"></div><label class="row" style="gap:6px;margin-bottom:12px"><input type="checkbox" data-otoff="${todayKey}" ${x.off?"checked":""}> ${T("يوم إجازة")}</label></div>
+    <div class="row" style="align-items:flex-end"><div class="field" style="max-width:150px"><label for="sti">${T("وقت الدخول")}</label><input id="sti" type="time" data-oti="${todayKey}" value="${esc(x.i||"")}"${dis(todayKey)}></div><div class="field" style="max-width:150px"><label for="sto">${T("وقت الخروج")}</label><input id="sto" type="time" data-oto="${todayKey}" value="${esc(x.o||"")}"${dis(todayKey)}></div><label class="row" style="gap:6px;margin-bottom:12px"><input type="checkbox" data-otoff="${todayKey}" ${x.off?"checked":""}${dis(todayKey)}> ${T("يوم إجازة")}</label></div>
+    ${lk(todayKey)?`<p class="note" style="margin:0 0 10px">🔒 ${T("يومك محفوظ. إذا فيه غلط بلّغ المدير يعدّله.")}</p>`:`<p class="note" style="margin:0 0 10px">${T("حط الدخول والخروج مع بعض. بعد الحفظ ما تقدر تعدّل، التعديل من المدير بس.")}</p>`}
     ${c.w!=null?`<p class="note" style="margin:0 0 10px">${T("ساعات اليوم: {w} · أوفر تايم: {o}",{w:N(fmtHM(c.w)),o:N(fmtHM(c.ot))})}</p>`:""}
     <button class="btn pri" data-act="otSave">${T("حفظ")}</button>
     <div class="ek" style="grid-template-columns:repeat(3,1fr);margin-top:14px"><div class="ekc"><small>${T(ended?"النتيجة النهائية للفترة":"الأوفر تايم لين الحين")}</small><b>${fmtHM(t.ot)}</b><span class="note">${T("{h} ساعة",{h:N(hDec(t.ot))})}</span></div><div class="ekc"><small>${T("ساعات العمل")}</small><b>${fmtHM(t.w)}</b></div><div class="ekc"><small>${T("أيام العمل")}</small><b>${N(t.wd)}</b></div></div>
     <p class="note" style="margin:10px 0 0">${T("سجّل دخولك وخروجك كل يوم. الأوفر تايم = ساعات العمل ناقص {s} ساعات. النتيجة النهائية تطلع يوم 20.",{s:N(otStd())})}</p>
     ${pt?`<p class="note" style="margin:6px 0 0">${T("الفترة اللي قبل ({p}): {o}",{p:`<bdi>${esc(otLabel(pp))}</bdi>`,o:N(fmtHM(pt.ot))})}</p>`:""}
-    <details style="margin-top:10px"><summary class="note" style="cursor:pointer">${T("الأيام اللي فاتت (تقدر تعدّل)")}</summary><div class="tw" style="margin-top:8px"><table><thead><tr><th>${T("التاريخ")}</th><th>${T("الدخول")}</th><th>${T("الخروج")}</th><th class="n">${T("أوفر تايم")}</th><th>${T("إجازة")}</th></tr></thead><tbody>
-    ${days.slice().reverse().filter(k=>k!==todayKey).map(k=>{ const y=D.days[k]||{}, cc=otCalc(y); return `<tr><td><bdi>${esc(fmtDate(k))}</bdi> <span class="note">${DN[new Date(k+"T12:00:00").getDay()]}</span></td><td><input type="time" data-oti="${k}" value="${esc(y.i||"")}" style="min-width:96px"></td><td><input type="time" data-oto="${k}" value="${esc(y.o||"")}" style="min-width:96px"></td><td class="n num">${cc.ot?fmtHM(cc.ot):"—"}</td><td><input type="checkbox" data-otoff="${k}" ${y.off?"checked":""} aria-label="${T("إجازة")}"></td></tr>`; }).join("")}
+    <details style="margin-top:10px"><summary class="note" style="cursor:pointer">${T("الأيام اللي فاتت (تقدر تعبّي اللي ما انحفظ)")}</summary><div class="tw" style="margin-top:8px"><table><thead><tr><th>${T("التاريخ")}</th><th>${T("الدخول")}</th><th>${T("الخروج")}</th><th class="n">${T("أوفر تايم")}</th><th>${T("إجازة")}</th></tr></thead><tbody>
+    ${days.slice().reverse().filter(k=>k!==todayKey).map(k=>{ const y=D.days[k]||{}, cc=otCalc(y); return `<tr><td><bdi>${esc(fmtDate(k))}</bdi> <span class="note">${DN[new Date(k+"T12:00:00").getDay()]}</span></td><td><input type="time" data-oti="${k}" value="${esc(y.i||"")}" style="min-width:96px"${dis(k)}></td><td><input type="time" data-oto="${k}" value="${esc(y.o||"")}" style="min-width:96px"${dis(k)}></td><td class="n num">${cc.ot?fmtHM(cc.ot):"—"}${lk(k)?" 🔒":""}</td><td><input type="checkbox" data-otoff="${k}" ${y.off?"checked":""} aria-label="${T("إجازة")}"${dis(k)}></td></tr>`; }).join("")}
     </tbody></table></div><button class="btn" data-act="otSave" style="margin-top:8px">${T("حفظ")}</button></details></div>`;
   return h;
 }
@@ -2291,6 +2298,11 @@ document.addEventListener("change",e=>{ const t=e.target, D=S.otDraft; if(!t.dat
   if (!x.i&&!x.o&&!x.off) delete D.days[k]; D.dirty=true; render(true); });
 document.addEventListener("click",e=>{ const r=e.target.closest("[data-ot]"); if(!r) return; S.otOpen=r.dataset.ot; S.otDraft=null; render(true); window.scrollTo(0,0); });
 async function otSaveDraft(){ const D=S.otDraft; if(!D) return false; const e=S.employees[D.id]||{};
+  if (!isAdmin()){ const srv=((otDoc(D.P,D.id)||{}).days)||{};
+    const fresh=Object.keys(D.days).filter(k=>!srv[k]); const half=fresh.filter(k=>{ const x=D.days[k]||{}; return !x.off&&!(x.i&&x.o); });
+    if (half.length){ toast(T("حط وقت الدخول والخروج مع بعض قبل الحفظ (أو أشّر يوم إجازة). بعد الحفظ ما تقدر تعدّل.")); return false; }
+    if (!fresh.length){ toast(T("ما فيه أيام جديدة تنحفظ.")); return false; }
+    D.days=Object.assign({},D.days,srv); }
   const ok=await save("overtime",D.P+"_"+D.id,{period:D.P,emp:D.id,name:e.name||"",no:e.no||"",branch:e.branch||"",email:String(e.email||"").toLowerCase(),by:isAdmin()?"admin":"staff",days:D.days,updatedAt:todayKey});
   if(ok){ D.dirty=false; if(!isAdmin()) notifyAdmin(["Overtime logged","تسجيل أوفر تايم"],[e.name||"",e.name||""],e.branch); } return ok; }
 function otSheet(P,e,days){ const A=[], t=otTotals(P,e.id,days);
