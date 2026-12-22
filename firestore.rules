@@ -9,8 +9,9 @@ service cloud.firestore {
     function isAdmin() { return isOwner() || (hasMember() && member().role == 'admin'); }
     function isStaff() { return hasMember(); }
     function myBranch() { return member().branch; }
-    function mine() { return isStaff() && resource != null && resource.data.branch == myBranch(); }
-    function writesMine() { return isStaff() && request.resource.data.branch == myBranch() && (resource == null || resource.data.branch == myBranch()); }
+    function covers(b) { return b == myBranch() || member().get('allBr', false) == true || b in member().get('branches', []); }
+    function mine() { return isStaff() && resource != null && covers(resource.data.branch); }
+    function writesMine() { return isStaff() && covers(request.resource.data.branch) && (resource == null || covers(resource.data.branch)); }
 
     match /members/{id} {
       allow read: if isAdmin() || (signedIn() && id == email());

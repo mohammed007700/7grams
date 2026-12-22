@@ -292,6 +292,7 @@ table.bt tr.tot td:nth-child(2){background:var(--surface)}
 .exr:first-child{border-top:0}
 .exh{display:flex;gap:10px;align-items:flex-start}
 .exd{margin-top:8px}
+.mbx{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 10px;font-size:13px;margin-top:4px}
 .hamb{border:0;background:none;padding:6px;cursor:pointer;display:flex;color:var(--ink);border-radius:10px}
 .hamb.none{display:none}
 .hamb svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
@@ -868,6 +869,10 @@ const EN = {
 "تنبيه صلاحية":"Expiry alert",
 "{a} منتهي · {b} ينتهي خلال 7 أيام":"{a} expired · {b} expire within 7 days",
 "ما انحفظ: ما عندك صلاحية. بلّغ المدير يحدّث قواعد Firestore.":"Not saved: no permission. Ask the admin to update the Firestore rules.",
+"يغطي فروع ثانية":"Covers other branches",
+"{n} فرع إضافي":"{n} extra branches",
+"كل الفروع (يشوفها كلها ويتنقل بينها)":"All branches (sees all and switches between them)",
+"رجع لفروعه المحددة.":"Back to their selected branches.",
 "أدخل رقم التارقت.":"Enter the target amount.","تم حفظ التارقت.":"Target saved.","التقييم يجب أن يكون بين 1 و 5.":"Rating must be between 1 and 5.","أدخل عدد التقييمات.":"Enter the review count.","تم تحديث التقييم.":"Rating updated.","الرابط يجب أن يبدأ بـ https://":"The link must start with https://","تم حفظ الرابط.":"Link saved."
 };
 let LANG = "ar";
@@ -1039,7 +1044,9 @@ function branchRows(st){
 }
 const bid = n => { let h=2166136261; for (const c of String(n)) { h^=c.codePointAt(0); h=Math.imul(h,16777619); } return (h>>>0).toString(36); };
 const wasteBranchDocs = mk => Object.keys(S.wasteb).map(k=>S.wasteb[k]).filter(d=>d&&d.mk===mk&&d.branch).sort((a,b)=>String(a.branch).localeCompare(String(b.branch)));
-const myBranch = () => { const e=staffEntry(); return (e&&e.b)||null; };
+/* a staff member can cover several branches (or all); they switch between them from the branches button */
+const staffBranches = () => { if (S.admin||!S.me) return []; if (S.me.allBr) return listBranches().filter(n=>!brHidden(n)); return [...new Set([S.me.branch,...(Array.isArray(S.me.branches)?S.me.branches:[])].filter(Boolean))]; };
+const myBranch = () => { const e=staffEntry(); if(!e) return null; const L=staffBranches(); return L.includes(S.branch)?S.branch:(e.b||L[0]||null); };
 const lockBranch = () => (S.admin ? null : myBranch());
 const selBranch = () => lockBranch() || (allBranches().includes(S.branch) ? S.branch : null);
 const curWasteBranch = selBranch, curSalesBranch = selBranch;
@@ -2994,6 +3001,7 @@ function render(force){
   $("mLabel").textContent=mLabel(S.month);
   const rl=$("role"); rl.textContent=!S.ready?"…":T(S.admin?(S.preview?"معاينة موظف":"المدير"):"موظف"); rl.className="role"+(isAdmin()?"":" emp");
   $("banner").innerHTML = S.auth==="in"&&S.slow ? `<div class="banner">${T("تعذّر الوصول للبيانات حتى الآن. قد تكون المعروضة قديمة.")}</div>` : "";
+  if (!isAdmin()&&S._staffListen&&S.me&&myBranch()!==S._lb){ S.taskOpen=null; S.taskDraft=null; S.invDraft=null; S.wlDraft=null; S._staffListen(myBranch()); }
   renderSide(); renderMenu(); renderDrawer(); navTrack(); renderBell();
   const ub=$("undoBtn"); ub.classList.toggle("none",!UNDO.length); ub.textContent="↶ "+T("تراجع");
   killCharts();
@@ -3006,7 +3014,7 @@ function render(force){
   if (S.tab==="reviews" && $("cRev")) { const l=reviewGroups()[selBranch()]||[]; if (l.length>1) chartReviews("cRev",l); }
 }
 function renderSide(){
-  const side=$("side"), btn=$("brBtn"), names=allBranches(), show=S.ready && names.length>0 && !lockBranch();
+  const multi=!isAdmin()&&staffBranches().length>1, side=$("side"), btn=$("brBtn"), names=multi?staffBranches():allBranches(), show=S.ready && names.length>0 && (multi||!lockBranch());
   side.classList.toggle("none",!show); btn.classList.toggle("none",!show);
   if (!show){ side.classList.remove("open"); $("sideBack").classList.remove("on"); side.innerHTML=""; return; }
   const b=selBranch(), R={}; branchRows(salesStats(S.month)).rows.forEach(r=>R[r.n]=r);
@@ -3016,7 +3024,7 @@ function renderSide(){
     return `<button class="sb ${b===n?"on":""}" data-br="${esc(n)}">${rk?`<span class="rk${r.rank<=3?" t":""}">${r.rank}</span>`:`<span class="rk">·</span>`}<span class="nm">${esc(n)}</span>${rk?`<span class="pc num">${(r.ach*100).toFixed(0)}%</span>`:""}</button>`; };
   let sh=`<div class="side-h">${T("الفروع")}</div>`;
   if (isAdmin() && ml.length) sh+=`<div class="field" style="margin:0 6px 8px"><label for="mgrF">${T("مدير المنطقة")}</label><select id="mgrF"><option value="">${T("كل المدراء")}</option>${ml.map(m=>`<option value="${esc(m)}" ${S.mgrF===m?"selected":""}>${esc(m)}</option>`).join("")}</select></div>`;
-  sh+=`<button class="sb ${b?"":"on"}" data-br=""><span class="nm">${T(S.mgrF?"كل فروع المدير":"كل الفروع")}</span></button>`;
+  if (!multi) sh+=`<button class="sb ${b?"":"on"}" data-br=""><span class="nm">${T(S.mgrF?"كل فروع المدير":"كل الفروع")}</span></button>`;
   if (isAdmin() && ml.length && !S.mgrF){ const grp={}; ordered.forEach(n=>{ const m=brMgr(n)||""; (grp[m]=grp[m]||[]).push(n); });
     Object.keys(grp).sort((x,y)=>(x===""?1:0)-(y===""?1:0)||x.localeCompare(y)).forEach(m=>{ sh+=`<div class="side-h" style="margin-top:10px;font-size:12px">${m?esc(m):T("بدون مدير منطقة")}</div>`+grp[m].map(sb).join(""); }); }
   else sh+=ordered.map(sb).join("");
@@ -3075,6 +3083,9 @@ function renderMenu(){
   h+=list.length?list.map((u,i)=>{ const pp=u.perms||{}, adminRow=u.role==="admin";
     return `<div class="ucard"${adminRow?' style="border-color:var(--bad)"':""}><div class="urow"><span class="un">${esc(u.name||"")} ${adminRow?`<span class="pill bad">${T("مدير: يشوف كل الفروع")}</span>`:u.branch?`<span class="pill good">${T("موظف: يشوف فرعه فقط")}</span>`:`<span class="pill warn">${T("هذا الحساب بدون فرع، فما راح يشوف أي بيانات.")}</span>`}<br><bdi dir="ltr" class="note">${esc(u.email||u.id)}</bdi></span><button class="btn sm" data-act="delMember" data-id="${esc(u.id)}">${T("إزالة")}</button></div>
       <div class="row" style="align-items:flex-end"><div class="field"><label for="mb-${i}">${T("الفرع")}</label><select id="mb-${i}" data-mb="${esc(u.id)}">${brOpts(adminRow?"__admin":(u.branch||""))}</select></div>${adminRow?"":`<div class="field" style="flex:0 1 120px"><label for="ms-${i}">${T("الشفت")}</label><select id="ms-${i}" data-ms="${esc(u.id)}">${shOpts(u.shift||"b")}</select></div>`}</div>
+      ${adminRow?"":(()=>{ const xb=Array.isArray(u.branches)?u.branches:[], n=u.allBr?T("كل الفروع"):xb.length?T("{n} فرع إضافي",{n:N(xb.length)}):T("لا"); return `<details style="margin-top:6px"><summary class="note" style="cursor:pointer">${T("يغطي فروع ثانية")}: <b>${esc(n)}</b></summary>
+        <label class="row" style="gap:6px;margin:8px 0"><input type="checkbox" data-mall="${esc(u.id)}" ${u.allBr?"checked":""}> <b>${T("كل الفروع (يشوفها كلها ويتنقل بينها)")}</b></label>
+        ${u.allBr?"":`<div class="mbx">${brs.filter(n=>n!==u.branch).map(n=>`<label class="row" style="gap:6px"><input type="checkbox" data-mxb="${esc(u.id)}" data-b="${esc(n)}" ${xb.includes(n)?"checked":""}> ${esc(n)}</label>`).join("")}</div>`}</details>`; })()}
       ${adminRow?"":`<div class="ucks">${SECS.map(([k,t])=>`<label><input type="checkbox" id="mp-${i}-${k}" data-mp="${esc(u.id)}" data-sec="${k}" ${pp[k]!==false?"checked":""}>${T(t)}</label>`).join("")}</div>`}
       <div class="row" style="margin-top:10px"><a class="btn sm" href="mailto:${encodeURIComponent(u.email||u.id)}?subject=${encodeURIComponent(T("دعوة لتطبيق 7 GRAMS"))}&body=${encodeURIComponent(inviteText(u))}">${T("دعوة بالإيميل")}</a><button class="btn sm" data-act="copyInvite" data-id="${esc(u.id)}">${T("نسخ الدعوة")}</button></div></div>`; }).join(""):`<p class="note">${T("لا يوجد موظفون مضافون بعد.")}</p>`;
   h+=`<div class="field" style="margin-top:18px"><label for="inAppUrl">${T("رابط التطبيق للموظفين")}</label><input id="inAppUrl" dir="ltr" value="${esc(appUrl())}"></div><div class="row" style="margin-top:8px"><button class="btn sm" data-act="saveAppUrl">${T("حفظ الرابط")}</button></div>`;
@@ -3570,6 +3581,8 @@ document.addEventListener("change",async e=>{
   const t=e.target;
   if (t.dataset.act==="preview"){ S.preview=t.checked; render(true); return; }
   if (t.dataset.mb && isAdmin()){ const v=t.value; patchMember(t.dataset.mb,m=>{ if(v==="__admin"){ m.role="admin"; m.branch=""; } else { m.role="staff"; m.branch=v; } }); return; }
+  if (t.dataset.mall && isAdmin()){ const c=t.checked; patchMember(t.dataset.mall,m=>{ m.allBr=c; }); toast(T(c?"صار يشوف كل الفروع ويتنقل بينها.":"رجع لفروعه المحددة.")); return; }
+  if (t.dataset.mxb && isAdmin()){ const bn=t.dataset.b, c=t.checked; patchMember(t.dataset.mxb,m=>{ const L=new Set(Array.isArray(m.branches)?m.branches:[]); if(c) L.add(bn); else L.delete(bn); m.branches=[...L]; }); return; }
   if (t.dataset.ms && isAdmin()){ const v=t.value; patchMember(t.dataset.ms,m=>{ m.shift=v==="n"?"n":v==="m"?"m":"b"; }); toast(T("تم حفظ شفت الموظف. يقدر يسوي مهام شفته بس.")); return; }
   if (t.dataset.mp && isAdmin()){ const k=t.dataset.sec, c=t.checked; patchMember(t.dataset.mp,m=>{ m.perms=Object.assign(ALLP(),m.perms,{[k]:c}); }); return; }
   if (t.dataset.perm && isAdmin()){ const s=clone(S.settings); s.perms=Object.assign({sales:true,menu:true,waste:true,reviews:true},s.perms); s.perms[t.dataset.perm]=t.checked; if(!await save("settings","main",s)) render(true); }
@@ -3621,9 +3634,10 @@ S.dl={save:async({filename,data})=>{ const blob=data instanceof Blob?data:new Bl
     } else {
       sub(fs.collection("employees").where("email","==",email),q=>{ S.employees=map(q); render(); });
       sub(fs.collection("overtime").where("email","==",email),q=>{ S.overtime=map(q); render(); });
-      const b=me.branch; if(!b) return;
-      ["invent","wastelog","expiry","menub","reviews","wasteb","comments","orders","stock","staff","empsales","tasklog"].forEach(c=>sub(fs.collection(c).where("branch","==",b),q=>{ S[c]=map(q); render(); }));
-      sub(fs.collection("salesb").where("branch","==",b),q=>{ const o={}, rk={}; q.docs.forEach(d=>{ const x=d.data(); o[x.month]={branches:{[b]:x.total||0},bt:{[b]:x.target||0},bd:{[b]:x.days||{}},bo:{[b]:x.orders||0},bod:{[b]:x.od||{}},days:x.days||{},file:x.file||"",updatedAt:x.updatedAt||""}; rk[x.month]={r:x.rk||0,n:x.rn||0}; }); S.sales=o; S.salesRank=rk; render(); });
+      let bu=[]; const listen=b=>{ bu.forEach(u=>{ try{u();}catch(e){} }); bu=[]; S._lb=b; if(!b) return; const sb=(ref,cb)=>bu.push(ref.onSnapshot(cb,()=>{}));
+      ["invent","wastelog","expiry","menub","reviews","wasteb","comments","orders","stock","staff","empsales","tasklog"].forEach(c=>{ S[c]={}; sb(fs.collection(c).where("branch","==",b),q=>{ S[c]=map(q); render(); }); });
+      sb(fs.collection("salesb").where("branch","==",b),q=>{ const o={}, rk={}; q.docs.forEach(d=>{ const x=d.data(); o[x.month]={branches:{[b]:x.total||0},bt:{[b]:x.target||0},bd:{[b]:x.days||{}},bo:{[b]:x.orders||0},bod:{[b]:x.od||{}},days:x.days||{},file:x.file||"",updatedAt:x.updatedAt||""}; rk[x.month]={r:x.rk||0,n:x.rn||0}; }); S.sales=o; S.salesRank=rk; render(); });
+      }; S._staffListen=listen; listen(myBranch());
     }
   });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
